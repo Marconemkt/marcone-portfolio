@@ -4,31 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Galeria · Marcone Otávio</title>
-<meta name="description" content="Galeria de fotos de shows, casamentos, eventos e aniversários por Marcone Otávio.">
+<meta name="description" content="Galeria de fotos e vídeos de shows, casamentos, eventos, esportes, aniversários e turismo por Marcone Otávio.">
 <link rel="icon" type="image/png" sizes="32x32" href="logos/favicon-32.png">
 <link rel="apple-touch-icon" href="logos/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=League+Gothic&family=Syne:wght@400..800&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem('tema')==='claro')document.documentElement.dataset.tema='claro'}catch(e){}</script>
 <style>
-:root{--bg:#0b0c0e;--fg:#ececec;--accent:#89cff0;--muted:rgba(255,255,255,.62);--line:rgba(255,255,255,.12);--glass:rgba(20,24,30,.6)}
+:root{--bg:#0a0a0a;--fg:#f2f2f2;--accent:#e72a33;--accent-rgb:231,42,51;--ink-rgb:255,255,255;--muted:rgba(var(--ink-rgb),.62);--line:rgba(var(--ink-rgb),.12);--glass:rgba(14,14,14,.6)}
+:root[data-tema="claro"]{--bg:#f6f5f3;--fg:#0b0b0b;--ink-rgb:11,11,11;--glass:rgba(255,255,255,.72)}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--fg);font:400 16px/1.6 Syne,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(40% 50% at 0% 30%,rgba(137,207,240,.18),transparent 70%);z-index:-1}
+html{overflow-x:clip}
+body{background:var(--bg);color:var(--fg);font:400 16px/1.6 Syne,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(40% 50% at 0% 30%,rgba(var(--accent-rgb),.16),transparent 70%);z-index:-1}
 a{color:inherit;text-decoration:none}
 .wrap{width:min(1200px,100% - 32px);margin-inline:auto}
 .top{position:fixed;top:16px;left:50%;transform:translateX(-50%);width:min(1100px,100% - 32px);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:8px 8px 8px 24px;border-radius:999px;background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--line);z-index:40}
 .top .links{display:flex;gap:26px;font-size:14.5px;font-weight:600}
 .top .links a:hover{color:var(--accent)}
 .brand img{height:24px;width:auto;display:block}
-.top .right{display:flex;justify-content:flex-end}
-.btn{display:inline-flex;align-items:center;background:var(--accent);color:#fff;font-size:13.5px;font-weight:700;padding:11px 20px;border-radius:999px;white-space:nowrap}
+.brand .so-claro,[data-tema="claro"] .brand .so-escuro{display:none}
+[data-tema="claro"] .brand .so-claro{display:block}
+.top .right{display:flex;justify-content:flex-end;align-items:center;gap:6px}
+.tema{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);display:grid;place-items:center;cursor:pointer;flex:none}
+.tema:hover{border-color:var(--accent)}
+.tema svg{width:18px;height:18px}
+.tema .lua,[data-tema="claro"] .tema .sol{display:none}
+[data-tema="claro"] .tema .lua{display:block}
+.btn{display:inline-flex;align-items:center;gap:5px;background:var(--accent);color:#fff;font-size:13.5px;font-weight:700;padding:11px 20px;border-radius:999px;white-space:nowrap}
 main{padding:140px 0 100px}
 h1{font-family:"League Gothic",Oswald,"Arial Narrow",sans-serif;font-weight:400;text-transform:uppercase;font-size:clamp(70px,11vw,150px);line-height:.85}
-.tabs{display:flex;flex-wrap:wrap;gap:8px 26px;margin:26px 0 56px;font-size:15px;color:var(--muted)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px 26px;margin:26px 0 34px;font-size:15px;color:var(--muted)}
 .tabs a{padding-bottom:6px;border-bottom:2px solid transparent;transition:color .2s}
 .tabs a:hover{color:var(--fg)}
 .tabs a.on{color:var(--fg);border-color:var(--accent);font-weight:600}
+/* dentro da categoria: Fotos ou Vídeos */
+.tipo{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;margin-bottom:44px;background:var(--glass)}
+.tipo button{border:0;background:transparent;color:var(--muted);font:600 14px Syne,sans-serif;padding:9px 18px;border-radius:999px;cursor:pointer}
+.tipo button small{font-size:11px;opacity:.7;margin-left:4px}
+.tipo button[aria-selected="true"]{background:var(--accent);color:#fff}
 .group{margin-bottom:64px;scroll-margin-top:110px}
 .g-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:16px}
 .g-head h2{font-size:clamp(20px,2.2vw,26px);font-weight:600}
@@ -36,26 +51,36 @@ h1{font-family:"League Gothic",Oswald,"Arial Narrow",sans-serif;font-weight:400;
 /* linhas justificadas: cada foto cresce na proporção dela, todas com a mesma altura */
 .jg{display:flex;flex-wrap:wrap;gap:10px}
 .jg::after{content:"";flex-grow:999999}
-.jg a{flex:var(--r) 1 calc(var(--r) * 300px);height:300px;border-radius:14px;overflow:hidden;display:block;background:#1d1b19}
+.jg a{flex:var(--r) 1 calc(var(--r) * 300px);height:300px;border-radius:14px;overflow:hidden;display:block;background:rgba(var(--ink-rgb),.06)}
 .jg img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}
 .jg a:hover img{transform:scale(1.03)}
+/* vídeos: mesma ideia de linhas justificadas, respeitando vertical e horizontal */
+.vgrid{display:flex;flex-wrap:wrap;gap:14px}
+.vgrid::after{content:"";flex-grow:999999}
+.vgrid figure{position:relative;flex:var(--r) 1 calc(var(--r) * 380px);height:380px;margin:0}
+.vgrid video{width:100%;height:100%;object-fit:cover;border-radius:14px;background:#000;display:block}
+.vgrid figcaption{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;pointer-events:none}
+.vazio{color:var(--muted);font-size:18px;padding:40px 0 80px}
 footer{border-top:1px solid var(--line);padding:32px 0;color:var(--muted);font-size:13px}
 footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
 @media (max-width:900px){.top .links{display:none}.top{grid-template-columns:1fr auto}.top .brand{order:-1}}
-@media (max-width:700px){.top{top:10px;padding-left:16px}.brand img{height:19px}.btn{font-size:12.5px;padding:9px 14px}.jg a{flex-basis:calc(var(--r) * 150px);height:150px}.g-head{flex-direction:column;gap:2px}}
+@media (max-width:700px){.top{top:10px;padding-left:16px}.brand img{height:19px}.btn{font-size:12.5px;padding:9px 14px}.jg a{flex-basis:calc(var(--r) * 150px);height:150px}.vgrid figure{flex-basis:calc(var(--r) * 260px);height:260px}.g-head{flex-direction:column;gap:2px}}
+@media (max-width:480px){.so-largo{display:none}}
 </style>
 </head>
 <body>
 <header class="top">
   <nav class="links"><a href="index.html#fotografia">Trabalhos</a><a href="index.html#video">Vídeo</a><a href="index.html#sobre">Sobre</a></nav>
-  <a href="index.html" class="brand"><img src="logos/conemaker-horizontal.png" alt="coneMaker, de Marcone Otávio"></a>
-  <div class="right"><a href="index.html#contato" class="btn">Orçar um projeto</a></div>
+  <a href="index.html" class="brand"><img class="so-escuro" src="logos/conemaker-horizontal.png" alt="coneMaker, de Marcone Otávio"><img class="so-claro" src="logos/conemaker-horizontal-escuro.png" alt=""></a>
+  <div class="right"><button class="tema" type="button" aria-label="Alternar entre modo dia e modo noite" aria-pressed="false"><svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button><a href="orcamento.html" class="btn">Orçar<span class="so-largo"> um projeto</span></a></div>
 </header>
 <main class="wrap">
   <h1 id="titulo">Shows</h1>
-  <nav class="tabs"><a href="#shows" data-cat="shows">Shows</a><a href="#casamentos" data-cat="casamentos">Casamentos</a><a href="#eventos" data-cat="eventos">Eventos</a><a href="#aniversarios" data-cat="aniversarios">Aniversários</a></nav>
+  <nav class="tabs"><a href="#shows" data-cat="shows">Shows</a><a href="#casamentos" data-cat="casamentos">Casamentos</a><a href="#eventos" data-cat="eventos">Eventos</a><a href="#esportes" data-cat="esportes">Esportes</a><a href="#aniversarios" data-cat="aniversarios">Aniversários</a><a href="#turismo" data-cat="turismo">Turismo</a></nav>
 <section class="cat" id="cat-shows" data-label="Shows" hidden>
+<div class="tipo" role="tablist" aria-label="Fotos ou vídeos"><button type="button" role="tab" data-tipo="fotos">Fotos <small>157</small></button><button type="button" role="tab" data-tipo="videos">Vídeos <small>8</small></button></div>
+<div class="painel" data-tipo="fotos">
 <div class="group"><div class="g-head"><h2>Gusttavo Lima</h2></div>
 <div class="jg">
 <a href="fotos/shows/gusttavo-lima-f-1.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/shows/gusttavo-lima-f-1.jpg" alt="Gusttavo Lima" loading="lazy"></a>
@@ -264,8 +289,23 @@ footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
 <a href="fotos/shows/show2-2.jpg" target="_blank" rel="noopener" style="--r:0.562"><img src="fotos/shows/show2-2.jpg" alt="F3 Produções" loading="lazy"></a>
 <a href="fotos/shows/show2-5.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/shows/show2-5.jpg" alt="F3 Produções" loading="lazy"></a>
 </div></div>
+</div>
+<div class="painel" data-tipo="videos">
+<div class="vgrid">
+<figure style="--r:0.562"><video src="videos/precaju-ivete-sangalo.mp4" poster="videos/precaju-ivete-sangalo.jpg" controls playsinline preload="none" aria-label="Ivete Sangalo, Pré-Caju 2026"></video><figcaption>Ivete Sangalo, Pré-Caju 2026</figcaption></figure>
+<figure style="--r:1.333"><video src="videos/precaju-leo-santana.mp4" poster="videos/precaju-leo-santana.jpg" controls playsinline preload="none" aria-label="Léo Santana, Pré-Caju 2026"></video><figcaption>Léo Santana, Pré-Caju 2026</figcaption></figure>
+<figure style="--r:0.562"><video src="videos/precaju-bell-marques.mp4" poster="videos/precaju-bell-marques.jpg" controls playsinline preload="none" aria-label="Bell Marques, Pré-Caju 2026"></video><figcaption>Bell Marques, Pré-Caju 2026</figcaption></figure>
+<figure style="--r:1.778"><video src="videos/portfolio-pocket-show-bga.mp4" poster="videos/portfolio-pocket-show-bga.jpg" controls playsinline preload="none" aria-label="Pocket show BGA, Tô Chegando"></video><figcaption>Pocket show BGA, Tô Chegando</figcaption></figure>
+<figure style="--r:1.778"><video src="videos/portfolio-concerto.mp4" poster="videos/portfolio-concerto.jpg" controls playsinline preload="none" aria-label="Concerto"></video><figcaption>Concerto</figcaption></figure>
+<figure style="--r:0.562"><video src="videos/portfolio-take-iguinho.mp4" poster="videos/portfolio-take-iguinho.jpg" controls playsinline preload="none" aria-label="Iguinho, take com minha câmera"></video><figcaption>Iguinho, take com minha câmera</figcaption></figure>
+<figure style="--r:1.778"><video src="videos/portfolio-clipe-erick.mp4" poster="videos/portfolio-clipe-erick.jpg" controls playsinline preload="none" aria-label="Clipe Erick"></video><figcaption>Clipe Erick</figcaption></figure>
+<figure style="--r:0.562"><video src="videos/portfolio-marcela-rubbya.mp4" poster="videos/portfolio-marcela-rubbya.jpg" controls playsinline preload="none" aria-label="Marcela Rubbya, Verdadeiro Amor"></video><figcaption>Marcela Rubbya, Verdadeiro Amor</figcaption></figure>
+</div>
+</div>
 </section>
 <section class="cat" id="cat-casamentos" data-label="Casamentos" hidden>
+<div class="tipo" role="tablist" aria-label="Fotos ou vídeos"><button type="button" role="tab" data-tipo="fotos">Fotos <small>15</small></button><button type="button" role="tab" data-tipo="videos">Vídeos <small>1</small></button></div>
+<div class="painel" data-tipo="fotos">
 <div class="group"><div class="g-head"><h2>Thales e Bruna</h2></div>
 <div class="jg">
 <a href="fotos/casamentos/cas1-1.jpg" target="_blank" rel="noopener" style="--r:0.562"><img src="fotos/casamentos/cas1-1.jpg" alt="Thales e Bruna" loading="lazy"></a>
@@ -290,13 +330,21 @@ footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
 <a href="fotos/casamentos/cas3-4.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/casamentos/cas3-4.jpg" alt="Gabi e Luan" loading="lazy"></a>
 <a href="fotos/casamentos/cas3-5.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/casamentos/cas3-5.jpg" alt="Gabi e Luan" loading="lazy"></a>
 </div></div>
+</div>
+<div class="painel" data-tipo="videos">
+<div class="vgrid">
+<figure style="--r:1.778"><video src="videos/portfolio-casamento-a-r.mp4" poster="videos/portfolio-casamento-a-r.jpg" controls playsinline preload="none" aria-label="Filme de casamento A&amp;R"></video><figcaption>Filme de casamento A&amp;R</figcaption></figure>
+</div>
+</div>
 </section>
 <section class="cat" id="cat-eventos" data-label="Eventos" hidden>
+<div class="tipo" role="tablist" aria-label="Fotos ou vídeos"><button type="button" role="tab" data-tipo="fotos">Fotos <small>18</small></button><button type="button" role="tab" data-tipo="videos">Vídeos <small>2</small></button></div>
+<div class="painel" data-tipo="fotos">
 <div class="group"><div class="g-head"><h2>RELOAD 2026, evento de marketing digital</h2></div>
 <div class="jg">
-<a href="fotos/eventos/reload-1.jpg" target="_blank" rel="noopener" style="--r:1.000"><img src="fotos/eventos/reload-1.jpg" alt="RELOAD 2026, Painel do RELOAD 2026" loading="lazy"></a>
-<a href="fotos/eventos/reload-2.jpg" target="_blank" rel="noopener" style="--r:0.667"><img src="fotos/eventos/reload-2.jpg" alt="RELOAD 2026, Público assistindo às palestras" loading="lazy"></a>
-<a href="fotos/eventos/reload-3.jpg" target="_blank" rel="noopener" style="--r:0.563"><img src="fotos/eventos/reload-3.jpg" alt="RELOAD 2026, Palestrante no palco" loading="lazy"></a>
+<a href="fotos/eventos/reload-1.jpg" target="_blank" rel="noopener" style="--r:1.000"><img src="fotos/eventos/reload-1.jpg" alt="RELOAD 2026, evento de marketing digital" loading="lazy"></a>
+<a href="fotos/eventos/reload-2.jpg" target="_blank" rel="noopener" style="--r:0.667"><img src="fotos/eventos/reload-2.jpg" alt="RELOAD 2026, evento de marketing digital" loading="lazy"></a>
+<a href="fotos/eventos/reload-3.jpg" target="_blank" rel="noopener" style="--r:0.562"><img src="fotos/eventos/reload-3.jpg" alt="RELOAD 2026, evento de marketing digital" loading="lazy"></a>
 </div></div>
 <div class="group"><div class="g-head"><h2>NTC, Outubro Rosa</h2></div>
 <div class="jg">
@@ -314,14 +362,6 @@ footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
 <a href="fotos/eventos/ev2-4.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/eventos/ev2-4.jpg" alt="Santorini Lounge" loading="lazy"></a>
 <a href="fotos/eventos/ev2-5.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/eventos/ev2-5.jpg" alt="Santorini Lounge" loading="lazy"></a>
 </div></div>
-<div class="group"><div class="g-head"><h2>Atena, campeonato de motocross</h2><span class="g-meta">Umbaúba</span></div>
-<div class="jg">
-<a href="fotos/eventos/ev3-1.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/eventos/ev3-1.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
-<a href="fotos/eventos/ev3-2.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/eventos/ev3-2.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
-<a href="fotos/eventos/ev3-3.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/eventos/ev3-3.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
-<a href="fotos/eventos/ev3-4.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/eventos/ev3-4.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
-<a href="fotos/eventos/ev3-5.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/eventos/ev3-5.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
-</div></div>
 <div class="group"><div class="g-head"><h2>Samba de Jorge</h2></div>
 <div class="jg">
 <a href="fotos/eventos/ev4-1.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/eventos/ev4-1.jpg" alt="Samba de Jorge" loading="lazy"></a>
@@ -330,8 +370,36 @@ footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
 <a href="fotos/eventos/ev4-4.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/eventos/ev4-4.jpg" alt="Samba de Jorge" loading="lazy"></a>
 <a href="fotos/eventos/ev4-5.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/eventos/ev4-5.jpg" alt="Samba de Jorge" loading="lazy"></a>
 </div></div>
+</div>
+<div class="painel" data-tipo="videos">
+<div class="vgrid">
+<figure style="--r:2.000"><video src="videos/portfolio-where-have-u-been.mp4" poster="videos/portfolio-where-have-u-been.jpg" controls playsinline preload="none" aria-label="Where Have U Been, 28BC"></video><figcaption>Where Have U Been, 28BC</figcaption></figure>
+<figure style="--r:0.562"><video src="videos/portfolio-revelacao-baby-vieira.mp4" poster="videos/portfolio-revelacao-baby-vieira.jpg" controls playsinline preload="none" aria-label="Revelação Baby Vieira"></video><figcaption>Revelação Baby Vieira</figcaption></figure>
+</div>
+</div>
+</section>
+<section class="cat" id="cat-esportes" data-label="Esportes" hidden>
+<div class="tipo" role="tablist" aria-label="Fotos ou vídeos"><button type="button" role="tab" data-tipo="fotos">Fotos <small>5</small></button><button type="button" role="tab" data-tipo="videos">Vídeos <small>2</small></button></div>
+<div class="painel" data-tipo="fotos">
+<div class="group"><div class="g-head"><h2>Atena, campeonato de motocross</h2><span class="g-meta">Umbaúba</span></div>
+<div class="jg">
+<a href="fotos/esportes/motocross-1.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/esportes/motocross-1.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
+<a href="fotos/esportes/motocross-2.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/esportes/motocross-2.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
+<a href="fotos/esportes/motocross-3.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/esportes/motocross-3.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
+<a href="fotos/esportes/motocross-4.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/esportes/motocross-4.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
+<a href="fotos/esportes/motocross-5.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/esportes/motocross-5.jpg" alt="Atena, campeonato de motocross" loading="lazy"></a>
+</div></div>
+</div>
+<div class="painel" data-tipo="videos">
+<div class="vgrid">
+<figure style="--r:1.778"><video src="videos/portfolio-corrida-duque-de-caxias-2025.mp4" poster="videos/portfolio-corrida-duque-de-caxias-2025.jpg" controls playsinline preload="none" aria-label="Corrida Duque de Caxias 2025"></video><figcaption>Corrida Duque de Caxias 2025</figcaption></figure>
+<figure style="--r:1.778"><video src="videos/portfolio-corrida-duque-de-caxias-final.mp4" poster="videos/portfolio-corrida-duque-de-caxias-final.jpg" controls playsinline preload="none" aria-label="Corrida Duque de Caxias, versão final"></video><figcaption>Corrida Duque de Caxias, versão final</figcaption></figure>
+</div>
+</div>
 </section>
 <section class="cat" id="cat-aniversarios" data-label="Aniversários" hidden>
+<div class="tipo" role="tablist" aria-label="Fotos ou vídeos"><button type="button" role="tab" data-tipo="fotos">Fotos <small>15</small></button><button type="button" role="tab" data-tipo="videos">Vídeos <small>1</small></button></div>
+<div class="painel" data-tipo="fotos">
 <div class="group"><div class="g-head"><h2>Leonardo, 1 ano</h2></div>
 <div class="jg">
 <a href="fotos/aniversarios/ani1-1.jpg" target="_blank" rel="noopener" style="--r:1.501"><img src="fotos/aniversarios/ani1-1.jpg" alt="Leonardo, 1 ano" loading="lazy"></a>
@@ -356,6 +424,15 @@ footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
 <a href="fotos/aniversarios/ani3-4.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/aniversarios/ani3-4.jpg" alt="Liz Maria" loading="lazy"></a>
 <a href="fotos/aniversarios/ani3-5.jpg" target="_blank" rel="noopener" style="--r:0.666"><img src="fotos/aniversarios/ani3-5.jpg" alt="Liz Maria" loading="lazy"></a>
 </div></div>
+</div>
+<div class="painel" data-tipo="videos">
+<div class="vgrid">
+<figure style="--r:0.562"><video src="videos/portfolio-maria-antonella.mp4" poster="videos/portfolio-maria-antonella.jpg" controls playsinline preload="none" aria-label="Maria Antonella"></video><figcaption>Maria Antonella</figcaption></figure>
+</div>
+</div>
+</section>
+<section class="cat" id="cat-turismo" data-label="Turismo" hidden>
+<p class="vazio">Em breve: fotos e vídeos de passeios turísticos.</p>
 </section>
 </main>
 <footer>
@@ -365,20 +442,43 @@ footer nav{display:flex;flex-wrap:wrap;gap:10px 22px;color:var(--fg)}
   </div>
 </footer>
 <script>
-  // abas: mostra só a categoria do endereço (#shows, #casamentos...), Shows por padrão
+  // tema: dia e noite, guardado no navegador
+  document.querySelectorAll('.tema').forEach(bt => {
+    bt.setAttribute('aria-pressed', String(document.documentElement.dataset.tema === 'claro'));
+    bt.addEventListener('click', () => {
+      const raiz = document.documentElement, claro = raiz.dataset.tema !== 'claro';
+      if (claro) raiz.dataset.tema = 'claro'; else delete raiz.dataset.tema;
+      try { localStorage.setItem('tema', claro ? 'claro' : 'escuro'); } catch (e) {}
+      bt.setAttribute('aria-pressed', String(claro));
+    });
+  });
+
+  // abas: mostra só a categoria do endereço (#shows, #esportes...), Shows por padrão
   history.scrollRestoration = 'manual';
   const cats = [...document.querySelectorAll('.cat')];
   const tabs = [...document.querySelectorAll('.tabs a')];
-  function show() {
-    const key = location.hash.slice(1);
-    const cat = cats.find(c => c.id === 'cat-' + key) || cats[0];
+  function mostrar() {
+    const chave = location.hash.slice(1);
+    const cat = cats.find(c => c.id === 'cat-' + chave) || cats[0];
     cats.forEach(c => c.hidden = c !== cat);
     tabs.forEach(t => t.classList.toggle('on', 'cat-' + t.dataset.cat === cat.id));
     document.getElementById('titulo').textContent = cat.dataset.label;
     window.scrollTo(0, 0);
   }
-  addEventListener('hashchange', show);
-  show();
+  addEventListener('hashchange', mostrar);
+  mostrar();
+
+  // Fotos ou Vídeos dentro de cada categoria; ao trocar, pausa o vídeo que estiver tocando
+  for (const cat of cats) {
+    const botoes = [...cat.querySelectorAll('.tipo button')];
+    const paineis = [...cat.querySelectorAll('.painel')];
+    const escolher = tipo => {
+      botoes.forEach(b => b.setAttribute('aria-selected', String(b.dataset.tipo === tipo)));
+      paineis.forEach(p => { p.hidden = p.dataset.tipo !== tipo; if (p.hidden) p.querySelectorAll('video').forEach(v => v.pause()); });
+    };
+    botoes.forEach(b => b.addEventListener('click', () => escolher(b.dataset.tipo)));
+    if (botoes.length) escolher(botoes[0].dataset.tipo);
+  }
 </script>
 </body>
 </html>
