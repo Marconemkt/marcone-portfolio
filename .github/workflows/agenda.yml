@@ -1,0 +1,24 @@
+# Lê o calendário do iPhone (segredo AGENDA_ICS) e atualiza disponibilidade.json a cada 30 minutos.
+name: Agenda
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: agenda
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 _ferramentas/agenda.py
+        env:
+          AGENDA_ICS: ${{ secrets.AGENDA_ICS }}
+      - name: Salvar se mudou
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add disponibilidade.json
+          git diff --cached --quiet || { git commit -m "Agenda: atualiza horários ocupados" && git push; }

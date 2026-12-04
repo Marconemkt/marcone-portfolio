@@ -60,6 +60,24 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
 .done{text-align:center;padding:30px 0}
 .done h1{font-size:56px}
 .hide{display:none}
+/* calendário da agenda: riscado = reservado o dia todo; ponto = já tem horário ocupado */
+.cal{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.cal-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-weight:700}
+.cal-nav{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:20px;line-height:1;cursor:pointer}
+.cal-nav:disabled{opacity:.3;cursor:default}
+.cal-sem,.cal-dias{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal-sem{font-size:11px;color:var(--muted);margin-bottom:4px}
+.cal-dias button{position:relative;height:44px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--fg);font:600 14px Syne,sans-serif;cursor:pointer}
+.cal-dias button:hover:not(:disabled){border-color:var(--accent)}
+.cal-dias button:disabled{color:var(--muted);opacity:.35;cursor:not-allowed}
+.cal-dias button.reservado{text-decoration:line-through;opacity:.55}
+.cal-dias button.parcial::after{content:"";position:absolute;left:50%;bottom:5px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--accent)}
+.cal-dias button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.cal-dias button[aria-pressed="true"]::after{background:#fff}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin:10px 0 2px}
+.legenda s{opacity:.7}
+.legenda b{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:2px}
+.aviso{background:rgba(var(--accent-rgb),.1);border:1px solid rgba(var(--accent-rgb),.35);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px}
 @media (max-width:480px){.opts{grid-template-columns:1fr}}
 </style>
 </head>
@@ -89,14 +107,73 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
       options: [['Fotos'], ['Vídeo'], ['Filme completo'], ['Reels e cortes para redes'], ['Drone'], ['Álbum ou impressão'], ['Só a cobertura, sem edição']] },
     { id: 'cobertura', title: 'Por quanto tempo?', lead: 'Uma estimativa já ajuda.', type: 'one',
       options: [['Até 2 horas'], ['Cerca de 4 horas'], ['Cerca de 6 horas'], ['Dia inteiro'], ['Mais de um dia'], ['Ainda não sei']] },
-    { id: 'data', title: 'Quando será?', lead: 'Se ainda não tiver data, escolha a opção abaixo.', type: 'date' },
+    { id: 'data', title: 'Quando será?', lead: 'Os dias riscados já estão reservados. Se ainda não tiver data, escolha a opção abaixo.', type: 'date' },
     { id: 'local', title: 'Onde será?', lead: 'Cidade e nome do local, se já souber.', type: 'text', field: 'local', placeholder: 'Ex.: Aracaju, Espaço Exemplo' },
     { id: 'contato', title: 'Como falamos com você?', lead: 'Seus dados vão direto para o WhatsApp do Marcone.', type: 'contact' },
     { id: 'obs', title: 'Mais alguma coisa?', lead: 'Opcional. Conte detalhes, ideias ou dúvidas.', type: 'textarea', field: 'obs', placeholder: 'Ex.: tenho uma ideia de roteiro, preciso de entrega rápida...' },
     { id: 'resumo', title: 'Confira seu pedido', lead: 'Se estiver tudo certo, envie. A conversa abre no WhatsApp com o pedido pronto.', type: 'summary' },
   ];
-  const answers = { tipo: '', entregas: [], cobertura: '', data: '', dataIndefinida: false, local: '', nome: '', whats: '', obs: '' };
+  const answers = { tipo: '', entregas: [], cobertura: '', data: '', hora: '', dataIndefinida: false, local: '', nome: '', whats: '', obs: '' };
   let step = 0;
+
+  // agenda: horários ocupados, gerados do calendário do iPhone pelo robô do GitHub (_ferramentas/agenda.py).
+  // Lê direto do GitHub (atualiza sem esperar o site publicar); se falhar, todos os dias aparecem livres.
+  let OCUP = {};
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  let mes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  fetch('https://raw.githubusercontent.com/Marconemkt/marcone-portfolio/main/disponibilidade.json', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .catch(() => fetch('disponibilidade.json', { cache: 'no-store' }).then(r => r.json()))
+    .then(d => { OCUP = d.ocupado || {}; if (STEPS[step].type === 'date') render(); })
+    .catch(() => {});
+
+  const isoDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const minutos = hm => { const [a, b] = hm.split(':').map(Number); return a * 60 + b; };
+  const HORAS = { 'Até 2 horas': 2, 'Cerca de 4 horas': 4, 'Cerca de 6 horas': 6, 'Dia inteiro': 24, 'Mais de um dia': 24 };
+  // devolve o motivo do conflito ou '' se a data (e o horário) estão livres
+  function conflito() {
+    if (answers.dataIndefinida) return '';
+    const oc = OCUP[answers.data];
+    if (!answers.data || !oc) return '';
+    if (oc === 'dia') return 'Esse dia já está reservado. Escolha outra data.';
+    const dur = HORAS[answers.cobertura] || 0;
+    if (dur >= 24) return 'Para cobertura de dia inteiro esse dia não está livre. Escolha outra data.';
+    if (!answers.hora) return 'hora';
+    const ini = minutos(answers.hora), fim = ini + Math.max(dur * 60, 1);
+    const bate = oc.find(([a, b]) => ini < minutos(b) && fim > minutos(a));
+    return bate ? `Das ${bate[0]} às ${bate[1]} já tenho compromisso${dur ? ' e o seu evento pegaria esse horário' : ''}. Escolha outro horário.` : '';
+  }
+
+  function calendario() {
+    const ano = mes.getFullYear(), m = mes.getMonth();
+    const vazio = new Date(ano, m, 1).getDay();
+    const total = new Date(ano, m + 1, 0).getDate();
+    let dias = '<span></span>'.repeat(vazio);
+    for (let i = 1; i <= total; i++) {
+      const d = new Date(ano, m, i), iso = isoDe(d), oc = OCUP[iso];
+      const passado = d < hoje, reservado = oc === 'dia';
+      const estado = passado ? 'já passou' : reservado ? 'reservado' : oc ? 'com horários ocupados' : 'livre';
+      dias += `<button type="button" data-d="${iso}" class="${reservado ? 'reservado' : oc ? 'parcial' : ''}" ${passado || reservado ? 'disabled' : ''} aria-pressed="${answers.data === iso}" aria-label="${i}, ${estado}">${i}</button>`;
+    }
+    const primeiro = mes <= new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+    return `<div class="cal">
+      <div class="cal-top"><button type="button" class="cal-nav" id="ant" aria-label="Mês anterior" ${primeiro ? 'disabled' : ''}>‹</button>
+        <span>${(t => t[0].toUpperCase() + t.slice(1))(mes.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))}</span>
+        <button type="button" class="cal-nav" id="prox" aria-label="Próximo mês">›</button></div>
+      <div class="cal-sem" aria-hidden="true"><span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span></div>
+      <div class="cal-dias">${dias}</div>
+    </div>
+    <p class="legenda"><span><s>12</s> reservado</span><span><b></b>já tem horário ocupado</span></p>`;
+  }
+
+  function blocoHora() {
+    if (!answers.data || answers.dataIndefinida) return '';
+    const oc = OCUP[answers.data];
+    const lista = Array.isArray(oc) ? oc.map(([a, b]) => `${a} às ${b}`).join(', ') : '';
+    return (lista ? `<p class="aviso">Em ${fmtData(answers.data)} já tenho compromisso: <strong>${lista}</strong>. Você ainda pode escolher um horário livre.</p>` : '') +
+      `<label for="h">Horário de início${lista ? '' : ' (opcional)'}</label><input id="h" type="time" value="${answers.hora}">
+       <p class="hint" id="conf"></p>`;
+  }
 
   const $ = id => document.getElementById(id);
   const stage = $('stage');
@@ -119,8 +196,8 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
       }).join('') + '</div>';
     }
     if (s.type === 'date') {
-      html += `<label for="d">Data do evento</label><input id="d" type="date" value="${answers.data}" ${answers.dataIndefinida ? 'disabled' : ''}>
-        <div class="opts one" style="margin-top:14px"><button class="opt" type="button" id="ind" aria-pressed="${answers.dataIndefinida}">Ainda não tenho data</button></div>`;
+      html += calendario() + blocoHora() +
+        `<div class="opts one" style="margin-top:14px"><button class="opt" type="button" id="ind" aria-pressed="${answers.dataIndefinida}">Ainda não tenho data</button></div>`;
     }
     if (s.type === 'text') html += `<label for="f">${s.title}</label><input id="f" placeholder="${s.placeholder}" value="${esc(answers[s.field])}">`;
     if (s.type === 'textarea') html += `<label for="f">Mensagem</label><textarea id="f" placeholder="${s.placeholder}">${esc(answers[s.field])}</textarea>`;
@@ -138,7 +215,7 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
       ['Tipo', answers.tipo || '—'],
       ['O que precisa', answers.entregas.join(', ') || '—'],
       ['Duração', answers.cobertura || '—'],
-      ['Data', answers.dataIndefinida ? 'Ainda não definida' : (answers.data ? fmtData(answers.data) : '—')],
+      ['Data', answers.dataIndefinida ? 'Ainda não definida' : (answers.data ? fmtData(answers.data) + (answers.hora ? ` às ${answers.hora}` : '') : '—')],
       ['Local', answers.local || '—'],
       ['Nome', answers.nome || '—'],
       ['WhatsApp', answers.whats || '—'],
@@ -154,9 +231,14 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
       render();
     });
     const ind = $('ind');
-    if (ind) ind.onclick = () => { answers.dataIndefinida = !answers.dataIndefinida; if (answers.dataIndefinida) answers.data = ''; render(); };
-    const d = $('d');
-    if (d) d.oninput = () => { answers.data = d.value; answers.dataIndefinida = false; };
+    if (ind) ind.onclick = () => { answers.dataIndefinida = !answers.dataIndefinida; if (answers.dataIndefinida) { answers.data = ''; answers.hora = ''; } render(); };
+    stage.querySelectorAll('.cal-dias button').forEach(b => b.onclick = () => { answers.data = b.dataset.d; answers.dataIndefinida = false; render(); });
+    const ant = $('ant'), prox = $('prox');
+    if (ant) ant.onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() - 1, 1); render(); };
+    if (prox) prox.onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() + 1, 1); render(); };
+    const h = $('h');
+    const avisar = () => { const c = conflito(); const el = $('conf'); if (el) el.textContent = c === 'hora' ? 'Informe o horário de início.' : c; };
+    if (h) { h.oninput = () => { answers.hora = h.value; avisar(); }; avisar(); }
     const f = $('f');
     if (f) f.oninput = () => { answers[s.field] = f.value; };
     const n = $('n'), w = $('w');
@@ -186,7 +268,7 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
   function validate(s, show) {
     if (s.type === 'one') return !!answers[s.id];
     if (s.type === 'multi') return true; // pode pular
-    if (s.type === 'date') return !!answers.data || answers.dataIndefinida;
+    if (s.type === 'date') return (!!answers.data || answers.dataIndefinida) && !conflito();
     if (s.type === 'text') return true;
     if (s.type === 'textarea') return true;
     if (s.type === 'contact') {
@@ -223,7 +305,7 @@ input:focus,textarea:focus{outline:1px solid var(--accent);border-color:var(--ac
       `*Tipo:* ${answers.tipo || '—'}`,
       `*Preciso de:* ${answers.entregas.join(', ') || '—'}`,
       `*Duração:* ${answers.cobertura || '—'}`,
-      `*Data:* ${answers.dataIndefinida ? 'ainda não definida' : (answers.data ? fmtData(answers.data) : '—')}`,
+      `*Data:* ${answers.dataIndefinida ? 'ainda não definida' : (answers.data ? fmtData(answers.data) + (answers.hora ? ` às ${answers.hora}` : '') : '—')}`,
       `*Local:* ${answers.local || '—'}`,
       '',
       `*Nome:* ${answers.nome}`,
