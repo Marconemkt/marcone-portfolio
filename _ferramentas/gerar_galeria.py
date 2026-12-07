@@ -20,7 +20,7 @@ def faixa(prefixo, *nums):
 FOTOS = {
     "shows": ("Shows", [
         ("Gusttavo Lima", "", "shows", faixa("gusttavo-lima-f", 1, 2, 4, 5)),
-        ("Wesley Safadão", "", "shows", faixa("wesley-safadao-f", 1, 2, 3, 8, 10, 12, 13, 14, 15)),
+        ("Wesley Safadão", "Areia Branca 2026", "shows", faixa("wesley-ab", *range(1, 16))),
         ("Henrique & Juliano", "", "shows", faixa("henrique-e-juliano-f", 1, 2, 3, 4, 5, 7, 8, 9, 10)),
         ("Mano Walter", "", "shows", faixa("mano-walter-f", 1, 2, 3, 4, 5, 6, 8, 9)),
         ("Nattan", "", "shows", faixa("nattan-f", *range(1, 9))),
@@ -29,35 +29,40 @@ FOTOS = {
         ("Calcinha Preta", "Murici, AL", "shows", faixa("calcinha-preta-f", *range(1, 15))),
         ("Rodriguinho", "Pagode da Vovó, 15ª edição", "shows", faixa("rodriguinho-f", 1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14)),
         ("Tarcísio do Acordeon", "Parque das Palmeiras, Lagarto-SE", "shows",
-         faixa("tarcisio-acordeon", 1, 2, 3, 4, 5, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26)),
+         faixa("tarcisio-acordeon", 1, 4, 5, 7, 10, 11, 12, 15, 16, 17, 19, 20, 23, 24, 25)),
         ("Igor Kannário", "", "shows", faixa("igor-kannario", *range(1, 11))),
         ("Iguinho e Lulinha", "", "shows", faixa("iguinho-e-lulinha-f", *range(1, 11))),
         ("Deivinho Novaes", "", "shows", faixa("deivinho-novaes-f", *range(1, 10))),
         ("Silvânia e Ber", "", "shows", faixa("silvania-e-ber-f", *range(1, 6))),
-        ("Toque Dez", "Areia Branca 2026", "shows", faixa("toque-dez-f", 3, 5, 6, 9)),
+        ("Toque Dez", "Areia Branca 2026", "shows", faixa("toque-dez-ab", *range(1, 15))),
         ("Henry Freitas", "Areia Branca 2026", "shows", faixa("henry-freitas-f", *range(1, 14))),
-        ("F3 Produções", "", "shows", ["show2-2", "show2-5"]),
+        ("F3 Produções", "shows produzidos pela F3", "shows", faixa("f3-shows", *range(1, 15))),
     ]),
     "casamentos": ("Casamentos", [
-        ("Thales e Bruna", "", "casamentos", faixa("cas1", *range(1, 6))),
-        ("Ana e Edson", "", "casamentos", faixa("cas2", *range(1, 6))),
-        ("Gabi e Luan", "", "casamentos", faixa("cas3", *range(1, 6))),
+        ("Thales e Bruna", "", "casamentos", faixa("casamento-thales", *range(1, 16))),
+        ("Ana e Edson", "", "casamentos", faixa("casamento-ana-edson", *range(1, 16))),
+        ("Gabi e Luan", "", "casamentos", faixa("casamento-gabi-luan", *range(1, 26))),
+        ("Ryan e Débora", "", "casamentos", faixa("casamento-ryan-debora", *range(1, 16))),
+        ("Casamento do Popó", "na serra", "casamentos", faixa("casamento-popo", *range(1, 16))),
+        ("Casamento Smith", "", "casamentos", faixa("casamento-smith", *range(1, 16))),
     ]),
     "eventos": ("Eventos", [
         ("RELOAD 2026, evento de marketing digital", "", "eventos", faixa("reload", 1, 2, 3)),
-        ("NTC, Outubro Rosa", "", "eventos", faixa("ev1", *range(1, 6))),
-        ("Santorini Lounge", "Aracaju", "eventos", faixa("ev2", *range(1, 6))),
-        ("Samba de Jorge", "", "eventos", faixa("ev4", *range(1, 6))),
+        ("NTC, Outubro Rosa", "", "eventos", faixa("ntc", *range(1, 16))),
+        ("Santorini Lounge", "Aracaju", "eventos", faixa("santorini", *range(1, 16))),
+        ("Samba de Jorge", "", "eventos", faixa("samba-jorge", *range(1, 16))),
     ]),
     "esportes": ("Esportes", [
-        ("Atena, campeonato de motocross", "Umbaúba", "esportes", faixa("motocross", *range(1, 6))),
+        ("Atena, campeonato de motocross", "Umbaúba", "esportes", faixa("atena-mx", *range(1, 16))),
     ]),
     "aniversarios": ("Aniversários", [
-        ("Leonardo, 1 ano", "", "aniversarios", faixa("ani1", *range(1, 6))),
-        ("Ana Liz, 1 ano", "", "aniversarios", faixa("ani2", *range(1, 6))),
-        ("Liz Maria", "", "aniversarios", faixa("ani3", *range(1, 6))),
+        ("Leonardo, 1 ano", "Safári do Leonardo", "aniversarios", faixa("aniv-leonardo", *range(1, 16))),
+        ("Ana Liz, 1 ano", "", "aniversarios", faixa("aniv-ana-liz", *range(1, 16))),
+        ("Liz Maria", "", "aniversarios", faixa("aniv-liz-maria", *range(1, 16))),
     ]),
-    "turismo": ("Turismo", []),
+    "turismo": ("Turismo", [
+        ("Famtour, passeio de catamarã", "", "turismo", faixa("famtour", *range(1, 16))),
+    ]),
 }
 
 # categoria: [(arquivo em videos/ sem extensão, legenda)]
@@ -82,7 +87,7 @@ VIDEOS = {
         ("portfolio-corrida-duque-de-caxias-final", "Corrida Duque de Caxias, versão final"),
     ],
     "aniversarios": [("portfolio-maria-antonella", "Maria Antonella")],
-    "turismo": [],
+    "turismo": [("turismo-passeio-das-ostras", "Passeio das Ostras, famtour")],
 }
 
 
