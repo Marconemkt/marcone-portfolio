@@ -47,6 +47,7 @@ FOTOS = {
         ("Casamento Smith", "", "casamentos", faixa("casamento-smith", *range(1, 16))),
     ]),
     "eventos": ("Eventos", [
+        ("Pagode da Vovó, 16ª edição", "palco e público", "eventos", faixa("pagode-vovo-16", *range(1, 16))),
         ("RELOAD 2026, evento de marketing digital", "", "eventos", faixa("reload", 1, 2, 3)),
         ("NTC, Outubro Rosa", "", "eventos", faixa("ntc", *range(1, 16))),
         ("Santorini Lounge", "Aracaju", "eventos", faixa("santorini", *range(1, 16))),
