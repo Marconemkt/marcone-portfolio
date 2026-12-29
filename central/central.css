@@ -61,4 +61,6 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
 .period-months .day{text-transform:capitalize}.period-months .day[aria-current=true]:not([aria-pressed=true]){border-color:#87424a}
 #period-grid .day[aria-pressed=true]{border-color:var(--hot);background:#491f25}
 .period-shortcuts{display:flex;flex-wrap:wrap;justify-content:end;gap:.5rem;margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--stroke)}
+.job-card .job-billing{color:var(--text);font-weight:700}
+#editor-fields p.wide{font-size:.88rem}
 @media(max-width:400px){#period-dialog{padding:1rem}.period-navigation{gap:.26rem}.period-selects select{padding-inline:.36rem}#period-grid .day{min-height:42px}}

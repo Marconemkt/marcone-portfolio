@@ -1,5 +1,6 @@
 import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeInPeriod, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=periodo-1';
 import {bindPeriodPicker, weekdays} from './period-picker.mjs?v=periodo-1';
+import {billingStatuses, jobBilling} from './work-billing.mjs?v=freelas-1';
 
 const $ = id => document.getElementById(id);
 const gate = $('gate'), app = $('app'), content = $('content'), editor = $('editor');
@@ -7,8 +8,8 @@ const loginForm = $('login'), recordForm = $('record-form');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = {overview:'Visão geral', jobs:'Trabalhos', finance:'Financeiro', calendar:'Agenda'};
 const specs = {
-  jobs: {table:'central_jobs', singular:'trabalho', select:'id,title,client,stage,due_on,notes,created_at'},
-  finance: {table:'central_ledger', singular:'lançamento', select:'id,job_id,title,direction,state,amount_cents,entry_on,category,notes,is_freelance,month_only'},
+  jobs: {table:'central_jobs', singular:'trabalho', select:'id,title,client,stage,due_on,notes,created_at,billing_kind,agreed_cents,delivered_on'},
+  finance: {table:'central_ledger', singular:'lançamento', select:'id,job_id,title,direction,state,amount_cents,entry_on,category,notes,is_freelance,month_only,job_receivable'},
   calendar: {table:'central_events', singular:'evento', select:'id,job_id,title,event_on,starts_at,ends_at,event_type,state,place,notes'},
 };
 const privacyToggle = $('toggle-amounts');
@@ -98,13 +99,17 @@ function overview(data) {
   return node('div','', stats(summarize(data.finance,state.month,state.day)),node('div','split',workPanel,eventPanel));
 }
 function jobsView(jobs) {
-  const card = j => node('article','job-card',node('strong','',j.title), j.client ? node('small','',j.client) : null, j.due_on ? node('small','',`Prazo: ${shortDay(j.due_on)}`) : null,editButton('jobs',j));
+  const billing=billingStatuses(state.data.finance);
+  const card = j => node('article','job-card',node('strong','',j.title), j.client ? node('small','',j.client) : null,
+    j.due_on ? node('small','',`Prazo: ${shortDay(j.due_on)}`) : null,
+    j.billing_kind==='freelance'?node('small','job-billing','Freela · ',amountText(j.agreed_cents),billing.has(j.id)?` · ${billing.get(j.id)}`:null):null,
+    j.delivered_on?node('small','',`Entregue em ${shortDay(j.delivered_on)}`):null,editButton('jobs',j));
   const lanes = stages.map(stage=>{
     const items=jobs.filter(j=>j.stage===stage);
     return node('section','lane',node('h3','',jobsStages[stage],node('span','badge',String(items.length))),items.length ? node('div','',...items.map(card)) : empty('Sem trabalhos.'));
   });
   const canceled=jobs.filter(j=>j.stage==='canceled');
-  return node('div','',header('Quadro de produção','Edite um trabalho para mudar de etapa. O quadro inclui todos os meses.',button('+ Novo trabalho',()=>openEditor('jobs'),'primary')),
+  return node('div','',header('Quadro de produção','Tarefas de contrato mensal são só para organização. Ao entregar um freela, o valor entra em A receber.',button('+ Novo trabalho',()=>openEditor('jobs'),'primary')),
     node('div','board',...lanes),canceled.length ? node('details','archive',node('summary','',`Cancelados (${canceled.length})`),...canceled.map(card)) : null);
 }
 const shortMonth = new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'});
@@ -144,8 +149,8 @@ function towerPanel(title, details, groups, series, blank) {
   return panel;
 }
 function financeView(rows) {
-  const entries = rows.filter(row=>financeInPeriod(row,state.month,state.day)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
-  const list = entries.map(entry=>textRecord(entry.title,join(entry.month_only?'Sem vencimento informado':shortDay(entry.entry_on),entry.direction==='income'?'Entrada':'Saída',financeStates[entry.state],entry.category,entry.is_freelance&&'Freela identificado',linkedJob(entry.job_id)),
+  const entries = rows.filter(row=>!(row.job_receivable&&row.state==='canceled')&&financeInPeriod(row,state.month,state.day)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
+  const list = entries.map(entry=>textRecord(entry.title,join(entry.month_only?'Sem vencimento informado':entry.job_receivable&&entry.state==='pending'?`Entrega: ${shortDay(entry.entry_on)}`:shortDay(entry.entry_on),entry.direction==='income'?'Entrada':'Saída',financeStates[entry.state],entry.category,entry.is_freelance&&'Freela identificado',linkedJob(entry.job_id)),
     editButton('finance',entry),node('span',state.hideAmounts?'value':`value ${entry.direction==='income'?'in':'out'}`,amountText(entry.amount_cents,entry.direction==='income'?'+':'−'))));
   const {flow,expenses}=financeChartData(rows,state.month,state.day);
   const flowGroups=flow.map(row=>({label:row.day?shortDay(row.day):shortMonth.format(new Date(`${row.month}-01T12:00:00Z`)),full:row.day?dayLabel(row.day):monthLabel(row.month),values:[row.received,row.spent]}));
@@ -240,13 +245,24 @@ function openEditor(type,row=null) {
   if (!state.active || !state.data || state.saving) return;
   const r=row??{};
   const keepPrivate=type==='finance'&&state.hideAmounts&&Boolean(row);
-  state.edit={type,id:r.id??null,entryMonth:r.entry_on?.slice(0,7),keepPrivate};
+  state.edit={type,id:r.id??null,entryMonth:r.entry_on?.slice(0,7),keepPrivate,
+    hiddenAgreed:state.hideAmounts?r.agreed_cents:null,managed:r.job_receivable===true,originalState:r.state};
   const dateDefault=state.day??(today().startsWith(state.month)?today():`${state.month}-01`);
   const jobOptions=[['','Sem vínculo'],...state.data.jobs.map(j=>[j.id,j.title])];
   const inputs=[field('title','Título',{value:r.title,required:true,maxLength:120,wide:true})];
   if (type==='jobs') inputs.push(field('client','Cliente',{value:r.client,maxLength:120}),
-    field('stage','Etapa',{value:r.stage??'proposal',options:Object.entries(jobsStages),required:true}),field('due_on','Prazo',{type:'date',value:r.due_on}));
-  if (type==='finance') inputs.push(field('direction','Tipo',{value:r.direction??'income',options:[['income','Entrada'],['expense','Saída']],required:true}),
+    field('stage','Etapa',{value:r.stage??'proposal',options:Object.entries(jobsStages),required:true}),field('due_on','Prazo previsto',{type:'date',value:r.due_on}),
+    field('billing_kind','Tipo de trabalho',{value:r.billing_kind??'task',options:[['task','Tarefa / contrato mensal (sem valor)'],['freelance','Freela (com valor)']],required:true,wide:true}),
+    field('agreed','Valor combinado (R$)',{type:'money',value:!state.hideAmounts&&r.agreed_cents?(r.agreed_cents/100).toFixed(2).replace('.',','):'',
+      placeholder:state.edit.hiddenAgreed?'Oculto; em branco, mantém o valor':undefined,maxLength:10}),
+    field('delivered_on','Data da entrega do freela',{type:'date',value:r.delivered_on}));
+  if (type==='finance'&&state.edit.managed) {
+    inputs.length=0;
+    inputs.push(node('p','wide muted','Freela vinculado a Trabalhos. Use este mesmo lançamento quando receber, ou vincule o Pix já lançado pelo campo Trabalho relacionado.'),
+      node('p','wide',node('strong','',r.title), ' · ',amountText(r.amount_cents)),
+      field('state','Situação',{value:r.state,options:r.state==='pending'?[['pending','A receber'],['settled','Realizado (recebido)']]:[['settled','Realizado (recebido)']],required:true}),
+      field('entry_on','Data em que recebeu',{type:'date',value:r.state==='settled'?r.entry_on:''}));
+  } else if (type==='finance') inputs.push(field('direction','Tipo',{value:r.direction??'income',options:[['income','Entrada'],['expense','Saída']],required:true}),
     field('state','Situação',{value:r.state??'pending',options:Object.entries(financeStates),required:true}),
     field('amount',keepPrivate?'Valor oculto (em branco, mantém o atual)':'Valor em reais',{type:'money',value:!keepPrivate&&r.amount_cents?(r.amount_cents/100).toFixed(2).replace('.',','):'',maxLength:10,required:!keepPrivate,placeholder:keepPrivate?'••••':undefined}),
     field('entry_on','Data prevista ou realizada (obrigatória ao receber ou pagar)',{type:'date',value:r.month_only?'':r.entry_on??dateDefault}),
@@ -260,17 +276,44 @@ function openEditor(type,row=null) {
   if (!keepPrivate) inputs.push(field('notes','Observações',{type:'textarea',value:r.notes,maxLength:1500,wide:true}));
   $('editor-title').textContent=`${row?'Editar':'Novo'} ${specs[type].singular}`;
   $('editor-fields').replaceChildren(...inputs);feedback('editor-status');
-  editor.showModal();$('edit-title').focus();
+  if (type==='jobs') {
+    const kind=$('edit-billing_kind'), stage=$('edit-stage'), amount=$('edit-agreed'), delivered=$('edit-delivered_on');
+    delivered.max=today();
+    const sync=()=>{
+      const freelance=kind.value==='freelance', completed=freelance&&stage.value==='delivered';
+      amount.parentElement.hidden=amount.disabled=!freelance;
+      amount.required=freelance&&!state.edit.hiddenAgreed;
+      delivered.parentElement.hidden=delivered.disabled=!completed;
+      delivered.required=completed;
+      if (completed&&!delivered.value) delivered.value=today();
+    };
+    kind.addEventListener('change',sync);stage.addEventListener('change',sync);sync();
+  }
+  if (type==='finance'&&state.edit.managed) {
+    const status=$('edit-state'), payment=$('edit-entry_on');
+    payment.max=today();
+    const sync=()=>{const paid=status.value==='settled';payment.disabled=payment.parentElement.hidden=!paid;payment.required=paid;};
+    status.addEventListener('change',sync);sync();
+  }
+  editor.showModal();($('edit-title')??$('edit-state'))?.focus();
 }
 function payload(type, form) {
   const text=k=>String(form.get(k)??'').trim();
   const opt=k=>text(k)||null;
+  const notes=form.has('notes')?{notes:opt('notes')}:{};
+  if (type==='finance'&&state.edit?.managed) {
+    const status=text('state'), paidOn=text('entry_on');
+    if (status==='pending'&&state.edit.originalState==='pending') return notes;
+    if (status!=='settled'||!validDay(paidOn)||paidOn>today()) throw new Error('Informe a data em que você recebeu. Ela não pode estar no futuro.');
+    return {...notes,state:'settled',entry_on:paidOn};
+  }
   const title=text('title');
   if (!title) throw new Error('Preencha o título.');
-  const base={title,...(form.has('notes')?{notes:opt('notes')}:{})};
+  const base={title,...notes};
   if (type==='jobs') {
     if (opt('due_on')&&!validDay(text('due_on'))) throw new Error('Informe um prazo válido.');
-    return {...base,client:opt('client'),stage:text('stage'),due_on:opt('due_on')};
+    const stage=text('stage');
+    return {...base,client:opt('client'),stage,due_on:opt('due_on'),...jobBilling(text('billing_kind'),stage,text('agreed'),text('delivered_on'),state.edit?.hiddenAgreed)};
   }
   if (type==='finance') {
     const rawAmount=text('amount');
@@ -301,13 +344,15 @@ recordForm.addEventListener('submit',async e=>{
     const table=supabase.from(specs[type].table);
     const query=id?table.update(values).eq('id',id):table.insert(values);
     const result=await query.select('id').single();
-    if (result.error||!result.data?.id) throw new Error('Falha ao salvar');
+    if (result.error||!result.data?.id) throw new Error(result.error?.message??'Falha ao salvar');
     if (state.session!==ownSession) return;
     editor.close();
     feedback('app-status','Salvo.');
     await refresh('Salvo.');
-  } catch {
-    if(state.session===ownSession) feedback('editor-status','Não foi possível salvar. Verifique a conexão e tente novamente.',true);
+  } catch (error) {
+    const messages={freela_use_existing:'Esse freela já tem um lançamento. Edite a pendência gerada ou vincule um Pix recebido de mesmo valor que já esteja no Financeiro.',
+      freela_update_job:'Edite valor e dados da entrega em Trabalhos. A data do recebimento fica aqui no Financeiro.',freela_future_delivery:'A data da entrega não pode estar no futuro.'};
+    if(state.session===ownSession) feedback('editor-status',messages[error.message]??'Não foi possível salvar. Verifique a conexão e tente novamente.',true);
   } finally {
     state.saving=false;$('editor-save').disabled=false;$('editor-close').disabled=false;
   }
