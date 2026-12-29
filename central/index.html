@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://oemarblsgipnepmcszcb.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Central coneMaker · Área privada</title>
+<link rel="icon" href="../logos/favicon-32.png" type="image/png">
+<link rel="stylesheet" href="./central.css">
+<script src="./vendor/supabase-2.121.0.js" defer></script>
+<script src="./config.js" defer></script>
+<script src="./central.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<header class="topbar">
+  <div class="shell topbar-inner">
+    <a class="brand" href="../index.html"><img src="../logos/conemaker-horizontal.png" alt="coneMaker" width="118"><span>Central</span></a>
+    <a class="quiet" id="portfolio-link" href="../index.html">Voltar ao portfólio ↗</a>
+    <button class="button ghost" id="logout" type="button" hidden>Sair</button>
+  </div>
+</header>
+<main class="shell" id="main">
+  <section class="gate" id="gate" aria-labelledby="login-title">
+    <div class="gate-intro">
+      <p class="eyebrow">CONE­MAKER / BASTIDORES</p>
+      <h1 id="login-title">Central de<br>trabalhos<span>.</span></h1>
+      <p>Seus trabalhos, sua agenda e seu financeiro, em um só lugar.</p>
+    </div>
+    <div class="panel gate-form">
+      <p class="eyebrow">ACESSO PRIVADO</p>
+      <h2>Entrar na central</h2>
+      <form id="login" method="post">
+        <fieldset id="login-fields" disabled>
+          <label for="email">E-mail</label>
+          <input id="email" type="email" autocomplete="username" required maxlength="254">
+          <label for="password">Senha</label>
+          <input id="password" type="password" autocomplete="current-password" required maxlength="128">
+          <button class="button primary full" type="submit">Entrar <span aria-hidden="true">↗</span></button>
+        </fieldset>
+      </form>
+      <p id="auth-status" class="feedback" role="status"></p>
+      <noscript>Ative o JavaScript para abrir a central.</noscript>
+    </div>
+  </section>
+  <section id="app" hidden aria-labelledby="page-title">
+    <div class="masthead">
+      <div>
+        <p class="eyebrow">CONE­MAKER / GESTÃO DA PRODUTORA</p>
+        <h1 id="page-title">Visão geral<span>.</span></h1>
+      </div>
+      <div class="toolbar">
+        <label class="month-label" for="report-month">Mês <input id="report-month" type="month" min="2000-01" max="2099-12"></label>
+        <button id="refresh" class="button ghost" type="button">Atualizar</button>
+      </div>
+    </div>
+    <nav class="subnav" aria-label="Módulos da central">
+      <button data-view="overview" type="button" aria-current="page">Visão geral</button>
+      <button data-view="jobs" type="button">Trabalhos</button>
+      <button data-view="finance" type="button">Financeiro</button>
+      <button data-view="calendar" type="button">Agenda</button>
+    </nav>
+    <p id="app-status" class="feedback" role="status"></p>
+    <div id="content"></div>
+  </section>
+</main>
+<dialog id="editor" aria-labelledby="editor-title">
+  <form id="record-form" method="dialog">
+    <div class="section-head"><div><p class="eyebrow">CONE­MAKER / CENTRAL</p><h2 id="editor-title"></h2></div><button id="editor-close" class="button ghost" type="button" aria-label="Fechar formulário">Fechar</button></div>
+    <div id="editor-fields" class="editor-grid"></div>
+    <p id="editor-status" class="feedback" role="status"></p>
+    <div class="editor-actions"><button id="editor-save" class="button primary" type="submit">Salvar</button></div>
+  </form>
+</dialog>
+</body>
+</html>

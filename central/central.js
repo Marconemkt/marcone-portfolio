@@ -1,0 +1,385 @@
+import {amountToCents, brl, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validMonth, validTime} from './model.mjs';
+
+const $ = id => document.getElementById(id);
+const gate = $('gate'), app = $('app'), content = $('content'), editor = $('editor');
+const loginForm = $('login'), recordForm = $('record-form');
+const tabs = [...document.querySelectorAll('[data-view]')];
+const titles = {overview:'Visão geral', jobs:'Trabalhos', finance:'Financeiro', calendar:'Agenda'};
+const specs = {
+  jobs: {table:'central_jobs', singular:'trabalho', select:'id,title,client,stage,due_on,notes,created_at'},
+  finance: {table:'central_ledger', singular:'lançamento', select:'id,job_id,title,direction,state,amount_cents,entry_on,category,notes,is_freelance,month_only'},
+  calendar: {table:'central_events', singular:'evento', select:'id,job_id,title,event_on,starts_at,ends_at,event_type,state,place,notes'},
+};
+const state = {active:false, session:0, request:0, view:'overview', month:today().slice(0,7), day:null, data:null, busy:new Map(), checked:null, busyError:false, edit:null, saving:false};
+let supabase;
+
+function node(tag, className, ...children) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.append(...children.filter(value => value !== null && value !== undefined));
+  return el;
+}
+function button(label, action, style = 'ghost') {
+  const el = node('button',`button ${style}`,label);
+  el.type = 'button';
+  el.addEventListener('click', action);
+  return el;
+}
+function feedback(id, message = '', error = false) {
+  const el = $(id);
+  el.textContent = message;
+  el.classList.toggle('error', error);
+}
+const header = (title, details, action) => node('div','section-head',node('div','',node('h2','',title),details ? node('p','',details) : null),action);
+const empty = message => node('p','empty',message);
+const join = (...values) => values.filter(Boolean).join(' · ');
+const linkedJob = id => state.data?.jobs.find(job => job.id === id)?.title;
+function textRecord(title, detail, action, extra) {
+  return node('li','record',node('div','',node('strong','',title), detail ? node('small','',detail) : null),action || extra ? node('div','record-end',extra,action) : null);
+}
+function stats(monthly) {
+  const cards = [
+    ['Entradas recebidas',monthly.received,'Realizadas no mês','gain'],
+    ['Saídas pagas',monthly.spent,'Realizadas no mês',''],
+    ['Saldo do mês',monthly.balance,'Entradas menos saídas',monthly.balance < 0 ? 'loss' : 'gain'],
+    ['A receber',monthly.pending,'Receitas pendentes do mês',''],
+  ];
+  return node('dl','stats', ...cards.map(([label,value,hint,tone])=>node('div','panel stat',node('dt','',label),node('dd',tone,brl(value)),node('small','',hint))));
+}
+function editButton(type, item) {
+  const btn = button('Editar',()=>openEditor(type,item));
+  btn.setAttribute('aria-label',`Editar: ${item.title}`);
+  return btn;
+}
+function eventRow(event, allowEdit = true) {
+  const time = [shortTime(event.starts_at),shortTime(event.ends_at)].filter(Boolean).join('–');
+  return textRecord(event.title,join(shortDay(event.event_on),time,eventTypes[event.event_type],event.place,linkedJob(event.job_id),eventStates[event.state]),allowEdit ? editButton('calendar',event) : null);
+}
+function overview(data) {
+  const jobs = data.jobs.filter(j=>j.stage !== 'delivered' && j.stage !== 'canceled');
+  const ordered = [...jobs].sort((a,b)=>(a.due_on ?? '9999').localeCompare(b.due_on ?? '9999') || b.created_at.localeCompare(a.created_at));
+  const current = today();
+  const inPast = state.month < current.slice(0,7);
+  const events = data.calendar.filter(e=>e.event_on.startsWith(state.month) && (inPast || e.event_on >= current) && e.state !== 'canceled');
+  const dates = [...events].sort((a,b)=>join(a.event_on,a.starts_at).localeCompare(join(b.event_on,b.starts_at)));
+  const workPanel = node('section','panel pad',header('Trabalhos em andamento',`${jobs.length} no fluxo de produção`,button('Ver quadro',()=>showView('jobs'))),
+    ordered.length ? node('ul','record-list',...ordered.slice(0,5).map(j=>textRecord(j.title,join(j.client,jobsStages[j.stage],j.due_on && `Prazo: ${shortDay(j.due_on)}`),editButton('jobs',j)))) : empty('Nenhum trabalho em andamento.'));
+  const eventPanel = node('section','panel pad',header(inPast ? 'Eventos do mês' : 'Próximos eventos',monthLabel(state.month),button('Ver agenda',()=>showView('calendar'))),
+    dates.length ? node('ul','record-list',...dates.slice(0,5).map(e=>eventRow(e,false))) : empty('Nenhum evento cadastrado nesse período.'));
+  return node('div','', stats(summarize(data.finance,state.month)),node('div','split',workPanel,eventPanel));
+}
+function jobsView(jobs) {
+  const card = j => node('article','job-card',node('strong','',j.title), j.client ? node('small','',j.client) : null, j.due_on ? node('small','',`Prazo: ${shortDay(j.due_on)}`) : null,editButton('jobs',j));
+  const lanes = stages.map(stage=>{
+    const items=jobs.filter(j=>j.stage===stage);
+    return node('section','lane',node('h3','',jobsStages[stage],node('span','badge',String(items.length))),items.length ? node('div','',...items.map(card)) : empty('Sem trabalhos.'));
+  });
+  const canceled=jobs.filter(j=>j.stage==='canceled');
+  return node('div','',header('Quadro de produção','Edite um trabalho para mudar de etapa. O quadro inclui todos os meses.',button('+ Novo trabalho',()=>openEditor('jobs'),'primary')),
+    node('div','board',...lanes),canceled.length ? node('details','archive',node('summary','',`Cancelados (${canceled.length})`),...canceled.map(card)) : null);
+}
+const shortMonth = new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'});
+function svgElement(tag, attributes) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for (const [key,value] of Object.entries(attributes)) el.setAttribute(key,String(value));
+  return el;
+}
+function towerPanel(title, details, groups, series, blank) {
+  const panel=node('section','panel pad tower-panel',header(title,details));
+  const max=Math.max(0,...groups.flatMap(group=>group.values));
+  if (!max) {panel.append(empty(blank));return panel;}
+  const width=600, baseline=120, plotHeight=100, step=width/groups.length;
+  const svg=svgElement('svg',{class:'tower-plot',viewBox:`0 0 ${width} ${baseline+1}`,preserveAspectRatio:'none','aria-hidden':'true',focusable:'false'});
+  for (let y=baseline-plotHeight; y<=baseline; y+=25) svg.append(svgElement('line',{class:'tower-gridline',x1:0,x2:width,y1:y,y2:y}));
+  const barWidth=Math.min(step*.27,50), gap=Math.min(step*.07,10);
+  groups.forEach((group,i)=>group.values.forEach((value,j)=>{
+    if (value<=0) return;
+    const h=value/max*plotHeight;
+    const x=(i+.5)*step+(j-(series.length-1)/2)*(barWidth+gap)-barWidth/2;
+    svg.append(svgElement('rect',{class:`tower-bar ${series[j].tone}`,x,y:baseline-h,width:barWidth,height:h,rx:2}));
+  }));
+  const labels=node('div','tower-labels',...groups.map(group=>{
+    const label=node('span','',group.label);label.title=group.full;return label;
+  }));
+  labels.setAttribute('aria-hidden','true');
+  const legend=node('div','tower-legend',...series.map(item=>node('span','',node('i',`tower-swatch ${item.tone}`),item.label)));
+  const columns=['Período ou categoria',...series.map(item=>item.label)].map(label=>{
+    const th=node('th','',label);th.scope='col';return th;
+  });
+  const table=node('table','tower-table',node('thead','',node('tr','',...columns)),node('tbody','',...groups.map(group=>{
+    const th=node('th','',group.full);th.scope='row';
+    return node('tr','',th,...group.values.map(value=>node('td','',brl(value))));
+  })));
+  panel.append(svg,labels,legend,node('details','tower-values',node('summary','','Ver valores'),table));
+  return panel;
+}
+function financeView(rows) {
+  const monthly = rows.filter(row=>row.entry_on.startsWith(state.month)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
+  const list = monthly.map(entry=>textRecord(entry.title,join(entry.month_only?'Sem vencimento informado':shortDay(entry.entry_on),entry.direction==='income'?'Entrada':'Saída',financeStates[entry.state],entry.category,entry.is_freelance&&'Freela identificado',linkedJob(entry.job_id)),
+    editButton('finance',entry),node('span',`value ${entry.direction==='income'?'in':'out'}`,`${entry.direction==='income'?'+':'−'}${brl(entry.amount_cents)}`)));
+  const {flow,expenses}=financeChartData(rows,state.month);
+  const flowGroups=flow.map(row=>({label:shortMonth.format(new Date(`${row.month}-01T12:00:00Z`)),full:monthLabel(row.month),values:[row.received,row.spent]}));
+  const categories=expenses.map(row=>({label:row.category,full:row.category,values:[row.amount]}));
+  const charts=node('div','finance-towers',
+    towerPanel('Entradas × saídas','Valores realizados nos seis meses até o mês selecionado.',flowGroups,[{label:'Entradas recebidas',tone:'in'},{label:'Saídas pagas',tone:'out'}],'Sem entradas ou saídas realizadas nesse período.'),
+    towerPanel('Saídas por categoria',`Somente saídas pagas · ${monthLabel(state.month)}`,categories,[{label:'Saídas pagas',tone:'out'}],'Sem saídas pagas neste mês.'));
+  const paidFreelance=monthly.filter(r=>r.is_freelance&&r.direction==='income'&&r.state==='settled').reduce((sum,r)=>sum+r.amount_cents,0);
+  return node('div','',stats(summarize(rows,state.month)),charts,node('section','panel pad',header('Movimentações',`${monthLabel(state.month)} · Freelas recebidos identificados: ${brl(paidFreelance)} (já incluídos nas entradas)`,button('+ Lançamento',()=>openEditor('finance'),'primary')),
+    list.length ? node('ul','record-list',...list) : empty('Sem movimentações neste mês.')));
+}
+function calendarView(events) {
+  const grouped=groupAgenda(events,state.busy,state.month);
+  const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+  const calendar=node('div','calendar-grid',...weekdays.map(day=>node('div','weekday',day)));
+  const grid = monthGrid(state.month);
+  for (const day of grid) {
+    if (!day) { const cell = node('div',''); cell.setAttribute('aria-hidden','true'); calendar.append(cell); continue; }
+    const rows=grouped.get(day) ?? [];
+    const dots=node('span','dots'); dots.setAttribute('aria-hidden','true');
+    const own=rows.some(r=>r.kind==='event' && r.event.state!=='canceled');
+    const busy=rows.some(r=>r.kind==='busy');
+    if (own) dots.append(node('span','dot'));
+    if (busy) dots.append(node('span','dot busy'));
+    const btn=node('button','day',String(Number(day.slice(-2))),dots);
+    btn.type='button';
+    btn.setAttribute('aria-label',join(shortDay(day),own&&'Evento na central',busy&&'Horário ocupado no iCloud'));
+    btn.setAttribute('aria-pressed',String(day===state.day));
+    if (day===today()) btn.setAttribute('aria-current','date');
+    btn.addEventListener('click',()=>{
+      state.day=state.day===day?null:day;
+      render();
+      [...content.querySelectorAll('.day')].find(el=>el.getAttribute('aria-label')===btn.getAttribute('aria-label'))?.focus();
+    });
+    calendar.append(btn);
+  }
+  const days=state.day ? [[state.day,grouped.get(state.day)??[]]] : [...grouped];
+  const listing=days.filter(([,items])=>items.length).map(([date,items])=>{
+    const records=items.map(item=>item.kind==='busy'
+      ? textRecord('Ocupado',`${item.start}–${item.end}`,null,node('span','badge busy','iCloud')) : eventRow(item.event));
+    return node('div','day-row',node('h3','',shortDay(date)),node('ul','record-list',...records));
+  });
+  const legend=node('div','legend',node('span','',node('i','dot'),'Evento cadastrado'),node('span','',node('i','dot busy'),'Ocupado no iCloud'));
+  const sync=state.busyError?'Horários do iCloud não disponíveis no momento.':state.checked?`Agenda atual consultada em ${shortDay(state.checked)}.`:'Sem data de verificação da agenda atual.';
+  return node('div','',header('Calendário','Os eventos da central não alteram seu iCloud.',button('+ Novo evento',()=>openEditor('calendar'),'primary')),
+    node('div','agenda-layout', node('section','panel pad',header(monthLabel(state.month),'Horário de Sergipe'),calendar,legend,node('p','sync',sync)),
+    node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{state.day=null;render();}) : null),
+      ...(listing.length?listing:[empty(state.day?'Nenhum compromisso nesse dia.':'Nenhum compromisso neste mês.')]))));
+}
+function render() {
+  $('page-title').replaceChildren(titles[state.view],node('span','','.'));
+  for (const tab of tabs) {
+    if (tab.dataset.view===state.view) tab.setAttribute('aria-current','page');
+    else tab.removeAttribute('aria-current');
+  }
+  if (!state.data) {content.replaceChildren();return;}
+  const d=state.data;
+  const view={overview:()=>overview(d),jobs:()=>jobsView(d.jobs),finance:()=>financeView(d.finance),calendar:()=>calendarView(d.calendar)};
+  content.replaceChildren(view[state.view]());
+}
+function showView(name) {
+  if (!Object.hasOwn(titles,name)) return;
+  state.view=name;
+  render();
+}
+tabs.forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+const monthInput=$('report-month');
+monthInput.value=state.month;
+monthInput.addEventListener('change',()=>{
+  if (!validMonth(monthInput.value)) {monthInput.value=state.month;return;}
+  state.month=monthInput.value; state.day=null; render();
+});
+
+function field(id,label,{value='',options,type='text',required=false,maxLength,wide=false}={}) {
+  let input;
+  if (options) {
+    input=node('select','',...options.map(([v,text])=>new Option(text,v)));
+  } else if (type==='textarea') {
+    input=node('textarea','');input.rows=3;
+  } else {
+    input=node('input','');input.type=type==='money'?'text':type;
+    if (type==='money') {input.inputMode='decimal';input.placeholder='0,00';}
+    if (type==='date') {input.min='2000-01-01';input.max='2099-12-31';}
+  }
+  input.id=`edit-${id}`;
+  input.name=id;
+  input.value=value??'';
+  input.required=required;
+  if (maxLength) input.maxLength=maxLength;
+  return node('label',wide?'wide':'',label,input);
+}
+function openEditor(type,row=null) {
+  if (!state.active || !state.data || state.saving) return;
+  state.edit={type,id:row?.id??null,entryMonth:row?.entry_on?.slice(0,7)};
+  const r=row??{};
+  const dateDefault=state.day??(today().startsWith(state.month)?today():`${state.month}-01`);
+  const jobOptions=[['','Sem vínculo'],...state.data.jobs.map(j=>[j.id,j.title])];
+  const inputs=[field('title','Título',{value:r.title,required:true,maxLength:120,wide:true})];
+  if (type==='jobs') inputs.push(field('client','Cliente',{value:r.client,maxLength:120}),
+    field('stage','Etapa',{value:r.stage??'proposal',options:Object.entries(jobsStages),required:true}),field('due_on','Prazo',{type:'date',value:r.due_on}));
+  if (type==='finance') inputs.push(field('direction','Tipo',{value:r.direction??'income',options:[['income','Entrada'],['expense','Saída']],required:true}),
+    field('state','Situação',{value:r.state??'pending',options:Object.entries(financeStates),required:true}),
+    field('amount','Valor em reais',{type:'money',value:r.amount_cents ? (r.amount_cents/100).toFixed(2).replace('.',',') : '',maxLength:10,required:true}),
+    field('entry_on','Data prevista ou realizada (obrigatória ao receber ou pagar)',{type:'date',value:r.month_only?'':r.entry_on??dateDefault}),
+    field('is_freelance','Origem da entrada',{value:r.is_freelance?'yes':'no',options:[['no','Não identificada como freela'],['yes','Freela identificado']]}),
+    field('category','Categoria',{value:r.category,maxLength:80}),field('job_id','Trabalho relacionado',{value:r.job_id,options:jobOptions}));
+  if (type==='calendar') inputs.push(field('event_on','Data',{type:'date',value:r.event_on??dateDefault,required:true}),
+    field('event_type','Tipo de evento',{value:r.event_type??'coverage',options:Object.entries(eventTypes),required:true}),
+    field('starts_at','Início',{type:'time',value:shortTime(r.starts_at)}),field('ends_at','Fim',{type:'time',value:shortTime(r.ends_at)}),
+    field('state','Situação',{value:r.state??'planned',options:Object.entries(eventStates),required:true}),
+    field('place','Local',{value:r.place,maxLength:120}),field('job_id','Trabalho relacionado',{value:r.job_id,options:jobOptions,wide:true}));
+  inputs.push(field('notes','Observações',{type:'textarea',value:r.notes,maxLength:1500,wide:true}));
+  $('editor-title').textContent=`${row?'Editar':'Novo'} ${specs[type].singular}`;
+  $('editor-fields').replaceChildren(...inputs);feedback('editor-status');
+  editor.showModal();$('edit-title').focus();
+}
+function payload(type, form) {
+  const text=k=>String(form.get(k)??'').trim();
+  const opt=k=>text(k)||null;
+  const title=text('title');
+  if (!title) throw new Error('Preencha o título.');
+  const base={title,notes:opt('notes')};
+  if (type==='jobs') {
+    if (opt('due_on')&&!validDay(text('due_on'))) throw new Error('Informe um prazo válido.');
+    return {...base,client:opt('client'),stage:text('stage'),due_on:opt('due_on')};
+  }
+  if (type==='finance') {
+    const amount_cents=amountToCents(text('amount'));
+    if (amount_cents===null) throw new Error('Informe um valor positivo com até duas casas decimais, como 350,00.');
+    const direction=text('direction'), entryState=text('state'), date=text('entry_on');
+    if ((!date&&entryState!=='pending')||(date&&!validDay(date))) throw new Error('Informe uma data válida. Só um lançamento pendente pode ficar sem vencimento.');
+    return {...base,amount_cents,direction,state:entryState,entry_on:date||`${state.edit?.entryMonth??state.month}-01`,month_only:!date,is_freelance:direction==='income'&&text('is_freelance')==='yes',category:opt('category'),job_id:opt('job_id')};
+  }
+  const starts_at=opt('starts_at'), ends_at=opt('ends_at');
+  if (!validDay(text('event_on'))) throw new Error('Informe uma data válida.');
+  if ((starts_at&&!validTime(starts_at))||(ends_at&&(!starts_at||!validTime(ends_at)||ends_at<=starts_at))) throw new Error('O horário de fim deve ser posterior ao início, no mesmo dia.');
+  return {...base,event_on:text('event_on'),starts_at,ends_at,event_type:text('event_type'),state:text('state'),place:opt('place'),job_id:opt('job_id')};
+}
+$('editor-close').addEventListener('click',()=>{if(!state.saving)editor.close();});
+editor.addEventListener('cancel',e=>{if(state.saving)e.preventDefault();});
+editor.addEventListener('close',()=>{state.edit=null;$('editor-fields').replaceChildren();feedback('editor-status');});
+recordForm.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if (!state.active||!state.edit||state.saving) return;
+  const {type,id}=state.edit, ownSession=state.session;
+  let values;
+  try {values=payload(type,new FormData(recordForm));} catch(error){feedback('editor-status',error.message,true);return;}
+  state.saving=true;$('editor-save').disabled=true;$('editor-close').disabled=true;
+  feedback('editor-status','Salvando…');
+  try {
+    const table=supabase.from(specs[type].table);
+    const query=id?table.update(values).eq('id',id):table.insert(values);
+    const result=await query.select('id').single();
+    if (result.error||!result.data?.id) throw new Error('Falha ao salvar');
+    if (state.session!==ownSession) return;
+    editor.close();
+    feedback('app-status','Salvo.');
+    await refresh('Salvo.');
+  } catch {
+    if(state.session===ownSession) feedback('editor-status','Não foi possível salvar. Verifique a conexão e tente novamente.',true);
+  } finally {
+    state.saving=false;$('editor-save').disabled=false;$('editor-close').disabled=false;
+  }
+});
+
+async function allRows({table,select}) {
+  const rows=[];
+  const size=200;
+  for (let page=0;page<50;page++) {
+    const {data,error}=await supabase.from(table).select(select).order('id',{ascending:true}).range(page*size,(page+1)*size-1);
+    if(error||!Array.isArray(data)) throw new Error('Falha de leitura');
+    rows.push(...data);
+    if(data.length<size) return rows;
+  }
+  throw new Error('Limite de paginação');
+}
+async function loadBusy() {
+  try {
+    const response=await fetch('../disponibilidade.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
+    if(!response.ok) throw new Error('Agenda indisponível');
+    const json=await response.json();
+    if (!json || !Object.hasOwn(json,'ocupado')) throw new Error('Formato inválido');
+    return {...normalizeBusy(json),error:false};
+  } catch {return {days:new Map(),checked:null,error:true};}
+}
+function accessState(active) {
+  state.active=active;state.session++;state.request++;
+  gate.hidden=active;app.hidden=!active;$('logout').hidden=!active;$('portfolio-link').hidden=active;
+  if (!active) {
+    if(editor.open) editor.close();
+    state.data=null;state.busy=new Map();state.checked=null;state.busyError=false;state.day=null;state.view='overview';
+    content.replaceChildren();feedback('app-status');$('refresh').disabled=false;
+  }
+}
+async function refresh(success='') {
+  const ownRequest=++state.request;
+  const active=()=>state.active&&ownRequest===state.request;
+  $('refresh').disabled=true;feedback('app-status','Atualizando dados…');
+  try {
+    const access=await supabase.rpc('central_can_access');
+    if (!active()) return;
+    if(access.error) throw new Error('Falha de autorização');
+    if(access.data!==true) {
+      accessState(false);await supabase.auth.signOut({scope:'local'});
+      feedback('auth-status','Esta conta não tem acesso à central.',true);return;
+    }
+    const [jobs,finance,calendar,busy]=await Promise.all([allRows(specs.jobs),allRows(specs.finance),allRows(specs.calendar),loadBusy()]);
+    if (!active()) return;
+    jobs.sort((a,b)=>b.created_at.localeCompare(a.created_at));
+    state.data={jobs,finance,calendar};state.busy=busy.days;state.checked=busy.checked;state.busyError=busy.error;
+    render();feedback('app-status',success);
+  } catch {
+    if (!active()) return;
+    state.data=null;state.busy=new Map();
+    if (editor.open) editor.close();
+    render();feedback('app-status','Os dados não puderam ser carregados. Use Atualizar para tentar novamente.',true);
+  } finally {if (active()) $('refresh').disabled=false;}
+}
+$('refresh').addEventListener('click',()=>refresh());
+$('logout').addEventListener('click',async()=>{
+  accessState(false);$('login-fields').disabled=true;feedback('auth-status','Encerrando a sessão…');
+  try {await supabase.auth.signOut({scope:'local'});} finally {location.reload();}
+});
+
+async function connect() {
+  const config=window.CONEMAKER_CENTRAL;
+  if (typeof config?.supabaseUrl!=='string'||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(config.supabaseUrl)||typeof window.supabase?.createClient!=='function') return null;
+  try {
+    const response=await fetch(`${config.supabaseUrl}/functions/v1/central-config`,{credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+    if (!response.ok) return null;
+    const {publishableKey}=await response.json();
+    if (typeof publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) return null;
+    return window.supabase.createClient(config.supabaseUrl,publishableKey,{auth:{persistSession:false,detectSessionInUrl:false,autoRefreshToken:true}});
+  } catch {return null;}
+}
+feedback('auth-status','Conectando à Central…');
+supabase=await connect();
+if (supabase) {
+  feedback('auth-status');
+  supabase.auth.onAuthStateChange((event)=>{
+    if(event==='SIGNED_OUT'&&state.active){accessState(false);feedback('auth-status','Sessão encerrada. Entre novamente.');}
+  });
+  loginForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if ($('login-fields').disabled) return;
+    const email=$('email').value.trim(), password=$('password').value;
+    $('password').value='';$('login-fields').disabled=true;
+    feedback('auth-status','Validando acesso…');
+    try {
+      const login=await supabase.auth.signInWithPassword({email,password});
+      if (login.error||!login.data?.session) {feedback('auth-status','Não foi possível entrar. Confira o e-mail e a senha e tente novamente.',true);return;}
+      const access=await supabase.rpc('central_can_access');
+      if(access.error||access.data!==true) {
+        await supabase.auth.signOut({scope:'local'});
+        feedback('auth-status','Esta conta não tem acesso à central, ou a autorização está indisponível.',true);return;
+      }
+      $('email').value='';feedback('auth-status');
+      accessState(true);showView('overview');await refresh();
+    } catch {
+      await supabase.auth.signOut({scope:'local'}).catch(()=>{});
+      feedback('auth-status','Não foi possível validar seu acesso. Tente novamente.',true);
+    } finally {$('login-fields').disabled=false;}
+  });
+  $('login-fields').disabled=false;
+} else {
+  feedback('auth-status','Não foi possível conectar à Central. Recarregue para tentar novamente. Nenhum dado privado é exibido.',true);
+}
