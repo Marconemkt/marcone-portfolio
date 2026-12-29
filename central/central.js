@@ -113,10 +113,10 @@ function jobsView(jobs) {
     j.delivered_on?node('small','',`Entregue em ${shortDay(j.delivered_on)}`):null,editButton('jobs',j));
   const lanes = stages.map(stage=>{
     const items=jobs.filter(j=>j.stage===stage);
-    return node('section','lane',node('h3','',jobsStages[stage],node('span','badge',String(items.length))),items.length ? node('div','',...items.map(card)) : empty('Sem trabalhos.'));
+    return node('section',items.length?'lane':'lane lane-empty',node('h3','',jobsStages[stage],node('span','badge',String(items.length))),items.length ? node('div','',...items.map(card)) : empty('Sem trabalhos.'));
   });
   const canceled=jobs.filter(j=>j.stage==='canceled');
-  return node('div','',header('Quadro de produção','Tarefas de contrato mensal são só para organização. Ao entregar um freela, o valor entra em A receber.',button('+ Novo trabalho',()=>openEditor('jobs'),'primary')),
+  return node('div','jobs-view',header('Quadro de produção','Tarefas de contrato mensal são só para organização. Ao entregar um freela, o valor entra em A receber.',button('+ Novo trabalho',()=>openEditor('jobs'),'primary')),
     node('div','board',...lanes),canceled.length ? node('details','archive',node('summary','',`Cancelados (${canceled.length})`),...canceled.map(card)) : null);
 }
 const shortMonth = new Intl.DateTimeFormat('pt-BR',{month:'short',timeZone:'UTC'});

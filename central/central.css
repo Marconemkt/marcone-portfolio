@@ -83,3 +83,42 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
 .push-settings p{color:var(--quiet);font-size:.82rem;margin-top:.55rem}
 .push-controls{display:flex;flex-wrap:wrap;gap:.45rem}
 @media(max-width:400px){#period-dialog{padding:1rem}.period-navigation{gap:.26rem}.period-selects select{padding-inline:.36rem}#period-grid .day{min-height:42px}}
+
+/* Central instalada no iPhone: respeita o recorte e o indicador de início. */
+.topbar{padding-top:env(safe-area-inset-top,0px)}
+@media(max-width:760px){
+  body{overflow-x:clip}
+  .shell{width:auto;margin-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px))}
+  #app{padding-bottom:calc(2rem + env(safe-area-inset-bottom,0px))}
+  .gate{padding-bottom:calc(2.2rem + env(safe-area-inset-bottom,0px))}
+  .gate,.masthead,.agenda-layout,.split,.finance-towers,.finance-sections{grid-template-columns:minmax(0,1fr)}
+  .toolbar{min-width:0}
+  .toolbar .button,.push-controls .button,.jobs-view .button{min-height:44px}
+  .section-head,.record{min-width:0}
+  .section-head>div,.record-end{min-width:0}
+  .section-head>div{overflow-wrap:anywhere}
+  .section-head>.button,.record-end .button,.push-controls .button{max-width:100%;white-space:normal;text-align:center}
+  .record-end .value{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:right}
+  .board{grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-auto-columns:auto;gap:.5rem;overflow:visible;padding-bottom:0}
+  .lane h3{align-items:center}
+  .lane-empty h3{margin-bottom:0}
+  .lane-empty .empty{display:none}
+  dialog{max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)))}
+  input,select,textarea{font-size:1rem}
+  .editor-grid input::-webkit-date-and-time-value{text-align:start}
+}
+@media(max-width:520px){
+  .masthead{gap:.85rem}
+  #app{padding-top:1.15rem}
+  #period-filter{flex:1 0 100%}
+  .jobs-view>.section-head,.finance-sections .section-head{flex-wrap:wrap;gap:.65rem}
+  .jobs-view>.section-head>.button{width:100%}
+  .finance-sections .record{align-items:flex-start;flex-direction:column;gap:.5rem}
+  .finance-sections .record-end{width:100%;align-items:stretch;flex-flow:row wrap;justify-content:space-between;align-content:center}
+  .finance-sections .record-end:has(.monthly-actions){flex-direction:column;align-items:flex-start}
+  .finance-sections .monthly-actions{justify-content:flex-start}
+  .finance-sections .record-end .button,.delivery-reminders .record-end .button{min-height:44px}
+  .editor-grid{grid-template-columns:minmax(0,1fr)}
+  .editor-actions .button{width:100%;min-height:44px}
+}
+@media(display-mode:standalone){#portfolio-link{display:none}}
