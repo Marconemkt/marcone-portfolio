@@ -84,13 +84,22 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
 .push-controls{display:flex;flex-wrap:wrap;gap:.45rem}
 @media(max-width:400px){#period-dialog{padding:1rem}.period-navigation{gap:.26rem}.period-selects select{padding-inline:.36rem}#period-grid .day{min-height:42px}}
 
-/* Central instalada no iPhone: respeita o recorte e o indicador de início. */
+/* No celular, a estrutura ocupa o viewport. O respiro e o recorte ficam dentro da estrutura. */
 .topbar{padding-top:env(safe-area-inset-top,0px)}
-@media(max-width:760px){
-  body{overflow-x:clip}
-  .shell{width:auto;margin-inline:max(14px,env(safe-area-inset-left,0px)) max(14px,env(safe-area-inset-right,0px))}
-  #app{padding-bottom:calc(2rem + env(safe-area-inset-bottom,0px))}
+@media(max-width:760px), (max-width:960px) and (hover:none) and (pointer:coarse){
+  :root{--mobile-topbar:60px;--mobile-gutter:clamp(10px,3vw,16px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  html,body{width:100%;min-width:0;max-width:100%;overflow-x:hidden;overflow-x:clip}
+  body{min-height:100vh;min-height:100dvh}
+  .shell{width:100%;max-width:none;min-width:0;margin-inline:0;
+    padding-left:max(var(--mobile-gutter),env(safe-area-inset-left,0px));
+    padding-right:max(var(--mobile-gutter),env(safe-area-inset-right,0px))}
+  .topbar-inner{height:var(--mobile-topbar)}
+  main.shell{min-height:calc(100vh - var(--mobile-topbar) - 1px - env(safe-area-inset-top,0px));
+    min-height:calc(100dvh - var(--mobile-topbar) - 1px - env(safe-area-inset-top,0px))}
+  #app{width:100%;min-width:0;padding-bottom:calc(2rem + env(safe-area-inset-bottom,0px))}
+  #content,.jobs-view,.board{width:100%;min-width:0;max-width:100%}
   .gate{padding-bottom:calc(2.2rem + env(safe-area-inset-bottom,0px))}
+  .masthead{display:grid}
   .gate,.masthead,.agenda-layout,.split,.finance-towers,.finance-sections{grid-template-columns:minmax(0,1fr)}
   .toolbar{min-width:0}
   .toolbar .button,.push-controls .button,.jobs-view .button{min-height:44px}
@@ -104,7 +113,8 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
   .lane-empty h3{margin-bottom:0}
   .lane-empty .empty{display:none}
   dialog{max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)))}
-  input,select,textarea{font-size:1rem}
+  input,select,textarea{font-size:1rem;max-width:100%}
+  .editor-grid label{min-width:0}
   .editor-grid input::-webkit-date-and-time-value{text-align:start}
 }
 @media(max-width:520px){
