@@ -12,4 +12,10 @@ Aplique `20261229_contratos_mensais.sql` **depois** da migração de freelas e a
 
 Editar valor ou encerrar um contrato muda competências ainda não geradas, não o histórico. O status do contrato segue a competência; o caixa e os gráficos seguem a data real do recebimento. A baixa atual vincula ou registra o valor total da mensalidade, não parcelas.
 
+## Lembretes de entrega (Web Push)
+
+Aplique `20261229_lembretes_push.sql`, publique `central-deadline-push.edge.ts` como a função `central-deadline-push` (autenticação implementada na função) e só então aplique `20261229_lembretes_push_agendamento.sql`. O agendamento usa 12:00 UTC, equivalente a 09:00 em Sergipe. As chaves Web Push são geradas na infraestrutura e guardadas no Vault. O agendamento usa um identificador de uso único, que expira em 90 segundos; não há configuração de chaves no Git. O banco reserva no máximo um envio por dispositivo e data quando há trabalho não entregue nem cancelado com prazo naquele dia. A notificação não inclui dados de trabalhos na tela bloqueada.
+
+No iPhone (iOS 16.4+), abra a Central pelo ícone adicionado à Tela de Início. No Mac, use o Safari compatível. Entre, abra **Notificações de entrega**, ative e envie um teste em cada dispositivo. O teste não altera trabalhos nem depende do prazo.
+
 Apenas o código e as migrações vão ao repositório. Não coloque dados de produção, comprovantes nem credenciais no Git.

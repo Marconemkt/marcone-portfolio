@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://oemarblsgipnepmcszcb.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://oemarblsgipnepmcszcb.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Central coneMaker · Área privada</title>
 <link rel="icon" href="../logos/favicon-32.png" type="image/png">
-<link rel="stylesheet" href="./central.css?v=prazos-1">
+<link rel="apple-touch-icon" href="../logos/apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./central.css?v=push-1">
 <script src="./vendor/supabase-2.121.0.js" defer></script>
 <script src="./config.js" defer></script>
-<script src="./central.js?v=prazos-1" type="module"></script>
+<script src="./central.js?v=push-1" type="module"></script>
 </head>
 <body>
 <a class="skip" href="#main">Pular para o conteúdo</a>
@@ -80,6 +82,15 @@
     <p id="app-status" class="feedback" role="status"></p>
     <p id="delivery-status" class="sr-only" role="status"></p>
     <section id="delivery-reminders" class="panel pad delivery-reminders" aria-labelledby="delivery-title" hidden></section>
+    <details id="push-settings" class="panel push-settings" hidden>
+      <summary>Notificações de entrega</summary>
+      <p>Receba um aviso às 09:00 (Sergipe) no dia do prazo, mesmo com a Central fechada. Ative em cada dispositivo.</p>
+      <p id="push-status" class="feedback" role="status"></p>
+      <div class="push-controls">
+        <button id="push-toggle" class="button ghost" type="button" hidden>Ativar neste dispositivo</button>
+        <button id="push-test" class="button ghost" type="button" hidden>Enviar teste</button>
+      </div>
+    </details>
     <div id="content"></div>
   </section>
 </main>

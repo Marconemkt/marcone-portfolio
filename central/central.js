@@ -3,6 +3,7 @@ import {bindPeriodPicker, shiftMonth, weekdays} from './period-picker.mjs?v=agen
 import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=mensais-1';
 import {contractTerms, existingMonthlyPayments, monthlyStatus, nextMonth} from './monthly-contracts.mjs?v=mensais-1';
 import {deliveriesDueToday} from './deadline-reminders.mjs?v=prazos-1';
+import {bindDeadlinePush} from './deadline-push.mjs?v=push-1';
 
 const $ = id => document.getElementById(id);
 const gate = $('gate'), app = $('app'), content = $('content'), editor = $('editor');
@@ -23,6 +24,7 @@ function savedPrivacy() {
 }
 const state = {active:false, session:0, request:0, view:'overview', month:today().slice(0,7), day:null, data:null, busy:new Map(), checked:null, busyError:false, edit:null, saving:false, hideAmounts:savedPrivacy()};
 let supabase;
+const deadlinePush=bindDeadlinePush(body=>supabase.functions.invoke('central-deadline-push',{body}));
 function syncPrivacyToggle() {
   if (!privacyToggle) return;
   const label=state.hideAmounts?'Mostrar valores':'Ocultar valores';
@@ -506,6 +508,7 @@ async function loadBusy() {
 function accessState(active) {
   state.active=active;state.session++;state.request++;
   gate.hidden=active;app.hidden=!active;$('logout').hidden=!active;$('portfolio-link').hidden=active;
+  deadlinePush.setActive(active);
   if (!active) {
     if(editor.open) editor.close();
     periodPicker.close();

@@ -1,0 +1,15 @@
+{
+  "id": "/central/",
+  "name": "Central coneMaker",
+  "short_name": "coneMaker",
+  "start_url": "/central/",
+  "scope": "/central/",
+  "display": "standalone",
+  "lang": "pt-BR",
+  "background_color": "#121010",
+  "theme_color": "#121010",
+  "icons": [
+    {"src": "../logos/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "../logos/conemaker-icone.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
