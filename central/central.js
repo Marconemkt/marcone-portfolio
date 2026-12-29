@@ -1,4 +1,5 @@
-import {amountToCents, brl, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validMonth, validTime} from './model.mjs';
+import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeInPeriod, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=periodo-1';
+import {bindPeriodPicker, weekdays} from './period-picker.mjs?v=periodo-1';
 
 const $ = id => document.getElementById(id);
 const gate = $('gate'), app = $('app'), content = $('content'), editor = $('editor');
@@ -63,12 +64,14 @@ function amountText(cents, sign='') {
 function textRecord(title, detail, action, extra) {
   return node('li','record',node('div','',node('strong','',title), detail ? node('small','',detail) : null),action || extra ? node('div','record-end',extra,action) : null);
 }
-function stats(monthly) {
+const selectedLabel = () => state.day?dayLabel(state.day):monthLabel(state.month);
+function stats(values) {
+  const period=state.day?'dia':'mês';
   const cards = [
-    ['Entradas recebidas',monthly.received,'Realizadas no mês','gain'],
-    ['Saídas pagas',monthly.spent,'Realizadas no mês',''],
-    ['Saldo do mês',monthly.balance,'Entradas menos saídas',monthly.balance < 0 ? 'loss' : 'gain'],
-    ['A receber',monthly.pending,'Receitas pendentes do mês',''],
+    ['Entradas recebidas',values.received,`Realizadas no ${period}`,'gain'],
+    ['Saídas pagas',values.spent,`Realizadas no ${period}`,''],
+    [`Saldo do ${period}`,values.balance,'Entradas menos saídas',values.balance < 0 ? 'loss' : 'gain'],
+    ['A receber',values.pending,`Receitas pendentes do ${period}`,''],
   ];
   return node('dl','stats', ...cards.map(([label,value,hint,tone])=>node('div','panel stat',node('dt','',label),node('dd',state.hideAmounts?'':tone,amountText(value)),node('small','',hint))));
 }
@@ -86,13 +89,13 @@ function overview(data) {
   const ordered = [...jobs].sort((a,b)=>(a.due_on ?? '9999').localeCompare(b.due_on ?? '9999') || b.created_at.localeCompare(a.created_at));
   const current = today();
   const inPast = state.month < current.slice(0,7);
-  const events = data.calendar.filter(e=>e.event_on.startsWith(state.month) && (inPast || e.event_on >= current) && e.state !== 'canceled');
+  const events = data.calendar.filter(e=>e.state!=='canceled' && (state.day?e.event_on===state.day:e.event_on.startsWith(state.month)&&(inPast||e.event_on>=current)));
   const dates = [...events].sort((a,b)=>join(a.event_on,a.starts_at).localeCompare(join(b.event_on,b.starts_at)));
   const workPanel = node('section','panel pad',header('Trabalhos em andamento',`${jobs.length} no fluxo de produção`,button('Ver quadro',()=>showView('jobs'))),
     ordered.length ? node('ul','record-list',...ordered.slice(0,5).map(j=>textRecord(j.title,join(j.client,jobsStages[j.stage],j.due_on && `Prazo: ${shortDay(j.due_on)}`),editButton('jobs',j)))) : empty('Nenhum trabalho em andamento.'));
-  const eventPanel = node('section','panel pad',header(inPast ? 'Eventos do mês' : 'Próximos eventos',monthLabel(state.month),button('Ver agenda',()=>showView('calendar'))),
+  const eventPanel = node('section','panel pad',header(state.day?'Eventos do dia':inPast?'Eventos do mês':'Próximos eventos',selectedLabel(),button('Ver agenda',()=>showView('calendar'))),
     dates.length ? node('ul','record-list',...dates.slice(0,5).map(e=>eventRow(e,false))) : empty('Nenhum evento cadastrado nesse período.'));
-  return node('div','', stats(summarize(data.finance,state.month)),node('div','split',workPanel,eventPanel));
+  return node('div','', stats(summarize(data.finance,state.month,state.day)),node('div','split',workPanel,eventPanel));
 }
 function jobsView(jobs) {
   const card = j => node('article','job-card',node('strong','',j.title), j.client ? node('small','',j.client) : null, j.due_on ? node('small','',`Prazo: ${shortDay(j.due_on)}`) : null,editButton('jobs',j));
@@ -141,23 +144,23 @@ function towerPanel(title, details, groups, series, blank) {
   return panel;
 }
 function financeView(rows) {
-  const monthly = rows.filter(row=>row.entry_on.startsWith(state.month)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
-  const list = monthly.map(entry=>textRecord(entry.title,join(entry.month_only?'Sem vencimento informado':shortDay(entry.entry_on),entry.direction==='income'?'Entrada':'Saída',financeStates[entry.state],entry.category,entry.is_freelance&&'Freela identificado',linkedJob(entry.job_id)),
+  const entries = rows.filter(row=>financeInPeriod(row,state.month,state.day)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
+  const list = entries.map(entry=>textRecord(entry.title,join(entry.month_only?'Sem vencimento informado':shortDay(entry.entry_on),entry.direction==='income'?'Entrada':'Saída',financeStates[entry.state],entry.category,entry.is_freelance&&'Freela identificado',linkedJob(entry.job_id)),
     editButton('finance',entry),node('span',state.hideAmounts?'value':`value ${entry.direction==='income'?'in':'out'}`,amountText(entry.amount_cents,entry.direction==='income'?'+':'−'))));
-  const {flow,expenses}=financeChartData(rows,state.month);
-  const flowGroups=flow.map(row=>({label:shortMonth.format(new Date(`${row.month}-01T12:00:00Z`)),full:monthLabel(row.month),values:[row.received,row.spent]}));
+  const {flow,expenses}=financeChartData(rows,state.month,state.day);
+  const flowGroups=flow.map(row=>({label:row.day?shortDay(row.day):shortMonth.format(new Date(`${row.month}-01T12:00:00Z`)),full:row.day?dayLabel(row.day):monthLabel(row.month),values:[row.received,row.spent]}));
   const categories=expenses.map(row=>({label:row.category,full:row.category,values:[row.amount]}));
   const charts=node('div','finance-towers',
-    towerPanel('Entradas × saídas','Valores realizados nos seis meses até o mês selecionado.',flowGroups,[{label:'Entradas recebidas',tone:'in'},{label:'Saídas pagas',tone:'out'}],'Sem entradas ou saídas realizadas nesse período.'),
-    towerPanel('Saídas por categoria',`Somente saídas pagas · ${monthLabel(state.month)}`,categories,[{label:'Saídas pagas',tone:'out'}],'Sem saídas pagas neste mês.'));
-  const paidFreelance=monthly.filter(r=>r.is_freelance&&r.direction==='income'&&r.state==='settled').reduce((sum,r)=>sum+r.amount_cents,0);
+    towerPanel('Entradas × saídas',state.day?'Valores realizados no dia selecionado.':'Valores realizados nos seis meses até o mês selecionado.',flowGroups,[{label:'Entradas recebidas',tone:'in'},{label:'Saídas pagas',tone:'out'}],'Sem entradas ou saídas realizadas nesse período.'),
+    towerPanel('Saídas por categoria',`Somente saídas pagas · ${selectedLabel()}`,categories,[{label:'Saídas pagas',tone:'out'}],'Sem saídas pagas nesse período.'));
+  const paidFreelance=entries.filter(r=>r.is_freelance&&r.direction==='income'&&r.state==='settled').reduce((sum,r)=>sum+r.amount_cents,0);
   const freelanceDetail=state.hideAmounts?'Freelas recebidos identificados: valor oculto':`Freelas recebidos identificados: ${brl(paidFreelance)} (já incluídos nas entradas)`;
-  return node('div','',stats(summarize(rows,state.month)),charts,node('section','panel pad',header('Movimentações',join(monthLabel(state.month),freelanceDetail),button('+ Lançamento',()=>openEditor('finance'),'primary')),
-    list.length ? node('ul','record-list',...list) : empty('Sem movimentações neste mês.')));
+  return node('div','',stats(summarize(rows,state.month,state.day)),charts,node('section','panel pad',header('Movimentações',join(selectedLabel(),freelanceDetail),button('+ Lançamento',()=>openEditor('finance'),'primary')),
+    state.day?node('p','period-note','Lançamentos sem data aparecem na visão mensal.'):null,
+    list.length ? node('ul','record-list',...list) : empty('Sem movimentações nesse período.')));
 }
 function calendarView(events) {
   const grouped=groupAgenda(events,state.busy,state.month);
-  const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
   const calendar=node('div','calendar-grid',...weekdays.map(day=>node('div','weekday',day)));
   const grid = monthGrid(state.month);
   for (const day of grid) {
@@ -174,8 +177,7 @@ function calendarView(events) {
     btn.setAttribute('aria-pressed',String(day===state.day));
     if (day===today()) btn.setAttribute('aria-current','date');
     btn.addEventListener('click',()=>{
-      state.day=state.day===day?null:day;
-      render();
+      applyPeriod(state.month,state.day===day?null:day);
       [...content.querySelectorAll('.day')].find(el=>el.getAttribute('aria-label')===btn.getAttribute('aria-label'))?.focus();
     });
     calendar.append(btn);
@@ -190,10 +192,11 @@ function calendarView(events) {
   const sync=state.busyError?'Horários do iCloud não disponíveis no momento.':state.checked?`Agenda atual consultada em ${shortDay(state.checked)}.`:'Sem data de verificação da agenda atual.';
   return node('div','',header('Calendário','Os eventos da central não alteram seu iCloud.',button('+ Novo evento',()=>openEditor('calendar'),'primary')),
     node('div','agenda-layout', node('section','panel pad',header(monthLabel(state.month),'Horário de Sergipe'),calendar,legend,node('p','sync',sync)),
-    node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{state.day=null;render();}) : null),
+    node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{applyPeriod(state.month,null);$('period-open')?.focus();}) : null),
       ...(listing.length?listing:[empty(state.day?'Nenhum compromisso nesse dia.':'Nenhum compromisso neste mês.')]))));
 }
 function render() {
+  periodPicker.sync(state.view!=='jobs');
   $('page-title').replaceChildren(titles[state.view],node('span','','.'));
   for (const tab of tabs) {
     if (tab.dataset.view===state.view) tab.setAttribute('aria-current','page');
@@ -210,12 +213,10 @@ function showView(name) {
   render();
 }
 tabs.forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
-const monthInput=$('report-month');
-monthInput.value=state.month;
-monthInput.addEventListener('change',()=>{
-  if (!validMonth(monthInput.value)) {monthInput.value=state.month;return;}
-  state.month=monthInput.value; state.day=null; render();
-});
+function applyPeriod(month, day) {
+  state.month=month;state.day=day;render();
+}
+const periodPicker=bindPeriodPicker(()=>state,applyPeriod);
 
 function field(id,label,{value='',options,type='text',required=false,maxLength,wide=false,placeholder}={}) {
   let input;
@@ -337,6 +338,7 @@ function accessState(active) {
   gate.hidden=active;app.hidden=!active;$('logout').hidden=!active;$('portfolio-link').hidden=active;
   if (!active) {
     if(editor.open) editor.close();
+    periodPicker.close();
     state.data=null;state.busy=new Map();state.checked=null;state.busyError=false;state.day=null;state.view='overview';
     content.replaceChildren();feedback('app-status');$('refresh').disabled=false;
   }

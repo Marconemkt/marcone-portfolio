@@ -8,10 +8,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://oemarblsgipnepmcszcb.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Central coneMaker · Área privada</title>
 <link rel="icon" href="../logos/favicon-32.png" type="image/png">
-<link rel="stylesheet" href="./central.css?v=privacidade-1">
+<link rel="stylesheet" href="./central.css?v=periodo-1">
 <script src="./vendor/supabase-2.121.0.js" defer></script>
 <script src="./config.js" defer></script>
-<script src="./central.js?v=privacidade-1" type="module"></script>
+<script src="./central.js?v=periodo-1" type="module"></script>
 </head>
 <body>
 <a class="skip" href="#main">Pular para o conteúdo</a>
@@ -52,7 +52,14 @@
         <h1 id="page-title">Visão geral<span>.</span></h1>
       </div>
       <div class="toolbar">
-        <label class="month-label" for="report-month">Mês <input id="report-month" type="month" min="2000-01" max="2099-12"></label>
+        <div id="period-filter" class="period-filter">
+          <span id="period-caption">Período</span>
+          <button id="period-open" class="button ghost period-trigger" type="button" aria-haspopup="dialog" aria-controls="period-dialog" aria-labelledby="period-caption period-value">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+            <span id="period-value"></span>
+            <span class="period-caret" aria-hidden="true">⌄</span>
+          </button>
+        </div>
         <button id="refresh" class="button ghost" type="button">Atualizar</button>
         <button id="toggle-amounts" class="button ghost privacy-toggle" type="button" aria-controls="content" title="Ocultar valores">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -74,6 +81,30 @@
     <div id="content"></div>
   </section>
 </main>
+<dialog id="period-dialog" aria-labelledby="period-title" aria-describedby="period-help">
+  <div class="section-head">
+    <div><p class="eyebrow">FILTRO DA CENTRAL</p><h2 id="period-title">Escolher período</h2></div>
+    <button id="period-close" class="button ghost" type="button">Fechar</button>
+  </div>
+  <div class="period-modes" role="group" aria-label="Tipo de período">
+    <button id="period-by-month" class="button ghost" type="button" aria-pressed="true">Por mês</button>
+    <button id="period-by-day" class="button ghost" type="button" aria-pressed="false">Por dia</button>
+  </div>
+  <p id="period-help" class="period-help"></p>
+  <div class="period-navigation">
+    <button id="period-previous" class="button ghost period-arrow" type="button">‹</button>
+    <div class="period-selects">
+      <select id="period-month" aria-label="Mês do calendário" hidden></select>
+      <select id="period-year" aria-label="Ano do calendário"></select>
+    </div>
+    <button id="period-next" class="button ghost period-arrow" type="button">›</button>
+  </div>
+  <div id="period-grid"></div>
+  <div class="period-shortcuts" role="group" aria-label="Atalhos do calendário">
+    <button id="period-this-month" class="button ghost" type="button">Mês atual</button>
+    <button id="period-today" class="button ghost" type="button">Hoje</button>
+  </div>
+</dialog>
 <dialog id="editor" aria-labelledby="editor-title">
   <form id="record-form" method="dialog">
     <div class="section-head"><div><p class="eyebrow">CONE­MAKER / CENTRAL</p><h2 id="editor-title"></h2></div><button id="editor-close" class="button ghost" type="button" aria-label="Fechar formulário">Fechar</button></div>

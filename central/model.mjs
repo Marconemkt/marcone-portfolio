@@ -19,9 +19,11 @@ export function validDay(day) {
 export const validMonth = month => typeof month === 'string' && validDay(`${month}-01`);
 export const validTime = (value, end = false) => typeof value === 'string' && (/^([01]\d|2[0-3]):[0-5]\d$/.test(value) || (end && value === '24:00'));
 const displayDate = new Intl.DateTimeFormat('pt-BR', {timeZone:'UTC', day:'2-digit', month:'short'});
+const displayFullDate = new Intl.DateTimeFormat('pt-BR', {timeZone:'UTC', day:'numeric', month:'long', year:'numeric'});
 const displayMonth = new Intl.DateTimeFormat('pt-BR', {timeZone:'UTC', month:'long', year:'numeric'});
 const currency = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'});
 export const shortDay = day => validDay(day) ? displayDate.format(new Date(`${day}T12:00:00Z`)) : 'Sem data';
+export const dayLabel = day => validDay(day) ? displayFullDate.format(new Date(`${day}T12:00:00Z`)) : 'Sem data';
 export const monthLabel = month => validMonth(month) ? displayMonth.format(new Date(`${month}-01T12:00:00Z`)) : '';
 export const brl = cents => currency.format(cents / 100);
 export const shortTime = time => time ? String(time).slice(0,5) : '';
@@ -33,13 +35,14 @@ export function amountToCents(value) {
   const cents = Number(units) * 100 + Number(decimal.padEnd(2, '0'));
   return cents > 0 && cents <= maxCents ? cents : null;
 }
-function inMonth(row, month) {
+export function financeInPeriod(row, month, day = null) {
+  if (day !== null && (row.entry_on !== day || row.month_only)) return false;
   return validDay(row.entry_on) && row.entry_on.startsWith(month+'-') && Number.isSafeInteger(row.amount_cents) && row.amount_cents >= 1 && row.amount_cents <= maxCents;
 }
-export function summarize(rows, month) {
+export function summarize(rows, month, day = null) {
   const stats = {received:0, spent:0, pending:0, balance:0};
   for (const row of rows) {
-    if (!inMonth(row, month)) continue;
+    if (!financeInPeriod(row, month, day)) continue;
     if (row.state === 'settled' && row.direction === 'income') stats.received += row.amount_cents;
     if (row.state === 'settled' && row.direction === 'expense') stats.spent += row.amount_cents;
     if (row.state === 'pending' && row.direction === 'income') stats.pending += row.amount_cents;
@@ -47,16 +50,16 @@ export function summarize(rows, month) {
   stats.balance = stats.received - stats.spent;
   return stats;
 }
-export function financeChartData(rows, month) {
-  if (!validMonth(month)) return {flow:[], expenses:[]};
+export function financeChartData(rows, month, day = null) {
+  if (!validMonth(month) || (day !== null && (!validDay(day) || day.slice(0,7)!==month))) return {flow:[], expenses:[]};
   const [year, number] = month.split('-').map(Number);
-  const flow = Array.from({length:6}, (_, i) => {
+  const flow = day ? [{day, ...summarize(rows,month,day)}] : Array.from({length:6}, (_, i) => {
     const key = new Date(Date.UTC(year, number-6+i, 1)).toISOString().slice(0,7);
     return validMonth(key) ? {month:key, ...summarize(rows,key)} : null;
   }).filter(Boolean);
   const totals = new Map();
   for (const row of rows) {
-    if (!inMonth(row,month) || row.direction!=='expense' || row.state!=='settled') continue;
+    if (!financeInPeriod(row,month,day) || row.direction!=='expense' || row.state!=='settled') continue;
     const category = row.category?.trim() || 'Sem categoria';
     const key = category.toLocaleLowerCase('pt-BR');
     const stat = totals.get(key) ?? {category, amount:0};
