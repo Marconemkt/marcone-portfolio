@@ -1,4 +1,4 @@
-import {amountToCents, today, validDay} from './model.mjs?v=periodo-1';
+import {amountToCents, financeInPeriod, today, validDay} from './model.mjs?v=periodo-1';
 
 export function jobBilling(kind, stage, amount, deliveredOn, hiddenCents = null, current = today()) {
   if (kind==='task') return {billing_kind:'task',agreed_cents:null,delivered_on:null};
@@ -19,4 +19,15 @@ export function billingStatuses(ledger) {
     if (row.state==='pending' && !statuses.has(row.job_id)) statuses.set(row.job_id,'A receber');
   }
   return statuses;
+}
+
+export function financeLists(ledger, month, day = null) {
+  const lists={settled:[],receivable:[],payable:[],canceled:[]};
+  const rows=ledger.filter(row=>financeInPeriod(row,month,day)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
+  for (const row of rows) {
+    if (row.state==='settled') lists.settled.push(row);
+    if (row.state==='pending') (row.direction==='income'?lists.receivable:lists.payable).push(row);
+    if (row.state==='canceled'&&!row.job_receivable) lists.canceled.push(row);
+  }
+  return lists;
 }

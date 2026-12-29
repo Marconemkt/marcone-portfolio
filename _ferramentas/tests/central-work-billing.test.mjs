@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {jobBilling, billingStatuses} from '../../central/work-billing.mjs';
+import {jobBilling, billingStatuses, financeLists} from '../../central/work-billing.mjs';
 
 const current='2026-12-29';
 
@@ -32,4 +32,17 @@ test('ignora cancelados e despesas; recebido prevalece sobre pendente',()=>{
     {job_id:'d',direction:'expense',state:'settled'},
   ]);
   assert.deepEqual([...statuses],[['a','Recebido'],['b','A receber']]);
+});
+
+test('Movimentações só recebe lançamentos realizados; pendências respeitam a data de entrega',()=>{
+  const sample={amount_cents:50000,entry_on:'2026-11-29'};
+  const job={...sample,id:1,state:'pending',direction:'income',job_receivable:true};
+  const rows=[job,{...sample,id:2,state:'pending',direction:'expense'},
+    {...sample,id:3,state:'settled',direction:'income'}, {...sample,id:4,state:'canceled',direction:'income'},
+    {...sample,id:5,state:'canceled',direction:'income',job_receivable:true}];
+  const ids=lists=>Object.fromEntries(Object.entries(lists).map(([key,rows])=>[key,rows.map(r=>r.id)]));
+  assert.deepEqual(ids(financeLists(rows,'2026-11')),{settled:[3],receivable:[1],payable:[2],canceled:[4]});
+  job.state='settled';job.entry_on='2026-12-04';
+  assert.deepEqual(ids(financeLists(rows,'2026-11')),{settled:[3],receivable:[],payable:[2],canceled:[4]});
+  assert.deepEqual(ids(financeLists(rows,'2026-12')),{settled:[1],receivable:[],payable:[],canceled:[]});
 });

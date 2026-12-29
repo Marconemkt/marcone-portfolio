@@ -60,6 +60,7 @@ begin
   if current_user not in ('authenticated','anon') then return new; end if;
   if tg_op='UPDATE' then
     if old.job_receivable then
+      if old.state='pending' and new.state='settled' then raise exception 'freela_confirm_payment'; end if;
       if row(old.id,old.owner_id,old.job_id,old.title,old.amount_cents,old.direction,old.category,old.is_freelance,old.month_only,old.job_receivable)
         is distinct from row(new.id,new.owner_id,new.job_id,new.title,new.amount_cents,new.direction,new.category,new.is_freelance,new.month_only,new.job_receivable)
         or old.state='canceled' or new.state='canceled' or (old.state='settled' and new.state<>'settled')
@@ -107,5 +108,26 @@ create or replace trigger central_reconcile_linked_freela
   after update on public.central_ledger for each row
   when (not new.job_receivable and old.state='settled' and new.state='settled' and new.direction='income' and new.job_id is not null)
   execute function central_private.reconcile_linked_freela();
+
+-- A baixa é explícita e atômica: a entrega do trabalho não pode invocar este fluxo.
+create or replace function public.central_confirm_freela_payment(p_id uuid,p_paid_on date,p_notes text,p_update_notes boolean)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare
+  who uuid := auth.uid();
+  confirmed uuid;
+begin
+  if who is null or not public.central_can_access() then raise exception 'freela_no_access'; end if;
+  if p_paid_on is null or p_paid_on < date '2000-01-01' or p_paid_on > (now() at time zone 'America/Maceio')::date then
+    raise exception 'freela_bad_payment_date';
+  end if;
+  update public.central_ledger set state='settled',entry_on=p_paid_on,
+    notes=case when p_update_notes is true then p_notes else notes end
+    where id=p_id and owner_id=who and job_receivable and state='pending'
+    returning id into confirmed;
+  if not found then raise exception 'freela_not_pending'; end if;
+  return confirmed;
+end $$;
+revoke all on function public.central_confirm_freela_payment(uuid,date,text,boolean) from public, anon, authenticated;
+grant execute on function public.central_confirm_freela_payment(uuid,date,text,boolean) to authenticated;
 
 commit;
