@@ -2,6 +2,7 @@ import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData,
 import {bindPeriodPicker, shiftMonth, weekdays} from './period-picker.mjs?v=agenda-1';
 import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=mensais-1';
 import {contractTerms, existingMonthlyPayments, monthlyStatus, nextMonth} from './monthly-contracts.mjs?v=mensais-1';
+import {deliveriesDueToday} from './deadline-reminders.mjs?v=prazos-1';
 
 const $ = id => document.getElementById(id);
 const gate = $('gate'), app = $('app'), content = $('content'), editor = $('editor');
@@ -15,6 +16,7 @@ const specs = {
   calendar: {table:'central_events', singular:'evento', select:'id,job_id,title,event_on,starts_at,ends_at,event_type,state,place,notes'},
 };
 const privacyToggle = $('toggle-amounts');
+const deliveryReminders = $('delivery-reminders'), deliveryStatus = $('delivery-status');
 const privacyKey = 'conemaker.central.hideAmounts';
 function savedPrivacy() {
   try {return Boolean(privacyToggle)&&localStorage.getItem(privacyKey)==='1';} catch {return false;}
@@ -251,7 +253,30 @@ function calendarView(events) {
     node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{applyPeriod(state.month,null);$('agenda-month-title')?.focus({preventScroll:true});}) : null),
       ...(listing.length?listing:[empty(state.day?'Nenhum compromisso nesse dia.':'Nenhum compromisso neste mês.')]))));
 }
+let deliverySnapshot = '';
+function syncDeliveryReminders() {
+  if (!deliveryReminders || !deliveryStatus) return;
+  const jobs=state.active&&state.data ? deliveriesDueToday(state.data.jobs) : [];
+  const snapshot=jobs.length ? JSON.stringify(jobs) : '';
+  if (snapshot===deliverySnapshot) return;
+  const previous=deliverySnapshot;
+  deliverySnapshot=snapshot;
+  deliveryReminders.hidden=!jobs.length;
+  if (!jobs.length) {
+    deliveryReminders.replaceChildren();
+    deliveryStatus.textContent=previous&&state.active&&state.data?'Nenhuma entrega pendente para hoje.':'';
+    return;
+  }
+  const count=jobs.length;
+  const title=count===1?'1 entrega vence hoje':`${count} entregas vencem hoje`;
+  const head=header(title,`Prazo de entrega · ${dayLabel(jobs[0].due_on)}`);
+  head.querySelector('h2').id='delivery-title';
+  deliveryReminders.replaceChildren(head,node('ul','record-list',...jobs.map(job=>
+    textRecord(job.title,join(job.client,jobsStages[job.stage]),editButton('jobs',job)))));
+  deliveryStatus.textContent=`${title}.`;
+}
 function render() {
+  syncDeliveryReminders();
   periodPicker.sync(state.view!=='jobs');
   $('page-title').replaceChildren(titles[state.view],node('span','','.'));
   for (const tab of tabs) {
@@ -485,7 +510,9 @@ function accessState(active) {
     if(editor.open) editor.close();
     periodPicker.close();
     state.data=null;state.busy=new Map();state.checked=null;state.busyError=false;state.day=null;state.view='overview';
-    content.replaceChildren();feedback('app-status');$('refresh').disabled=false;
+    content.replaceChildren();syncDeliveryReminders();
+    if (deliveryStatus) deliveryStatus.textContent='';
+    feedback('app-status');$('refresh').disabled=false;
   }
 }
 async function refresh(success='') {
@@ -516,6 +543,10 @@ async function refresh(success='') {
   } finally {if (active()) $('refresh').disabled=false;}
 }
 $('refresh').addEventListener('click',()=>refresh());
+if (deliveryReminders) {
+  document.addEventListener('visibilitychange',()=>{if (!document.hidden) syncDeliveryReminders();});
+  setInterval(()=>{if (!document.hidden&&state.active&&state.data) syncDeliveryReminders();},60000);
+}
 $('logout').addEventListener('click',async()=>{
   accessState(false);$('login-fields').disabled=true;feedback('auth-status','Encerrando a sessão…');
   try {await supabase.auth.signOut({scope:'local'});} finally {location.reload();}

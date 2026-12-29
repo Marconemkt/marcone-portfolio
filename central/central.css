@@ -75,4 +75,7 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
 .agenda-month-nav{display:flex;align-items:center;gap:.35rem}
 .agenda-month-nav .button{min-height:44px}.agenda-month-nav .period-arrow{width:44px}
 .agenda-month-nav .button:hover:not(:disabled){border-color:var(--hot)}
+.delivery-reminders{margin-bottom:.9rem;border-left:4px solid var(--amber);background:linear-gradient(125deg,#302019,var(--panel) 65%)}
+.delivery-reminders h2{color:var(--amber)}
+.delivery-reminders .section-head{margin-bottom:.65rem}
 @media(max-width:400px){#period-dialog{padding:1rem}.period-navigation{gap:.26rem}.period-selects select{padding-inline:.36rem}#period-grid .day{min-height:42px}}
