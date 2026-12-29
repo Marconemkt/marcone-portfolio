@@ -27,7 +27,7 @@ export function financeLists(ledger, month, day = null) {
   for (const row of rows) {
     if (row.state==='settled') lists.settled.push(row);
     if (row.state==='pending') (row.direction==='income'?lists.receivable:lists.payable).push(row);
-    if (row.state==='canceled'&&!row.job_receivable) lists.canceled.push(row);
+    if (row.state==='canceled'&&!row.job_receivable&&!row.contract_id) lists.canceled.push(row);
   }
   return lists;
 }

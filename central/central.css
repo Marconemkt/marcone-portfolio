@@ -65,6 +65,9 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
 #editor-fields p.wide{font-size:.88rem}
 .finance-sections{display:grid;gap:1rem}
 .finance-sections .archive{margin-top:0}
+.monthly-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.35rem}
+.monthly-total{color:var(--quiet);margin-bottom:.7rem;font-size:.86rem}.monthly-total strong{color:var(--text)}
+.editor-grid select{min-width:0}
 .editor-grid .receipt-check{display:flex;align-items:center;gap:.65rem;cursor:pointer;border:1px solid var(--stroke);border-radius:10px;padding:.65rem;background:var(--raised)}
 .receipt-check input{flex:none;width:1.12rem;height:1.12rem;margin:0;accent-color:var(--hot)}
 @media(max-width:400px){#period-dialog{padding:1rem}.period-navigation{gap:.26rem}.period-selects select{padding-inline:.36rem}#period-grid .day{min-height:42px}}

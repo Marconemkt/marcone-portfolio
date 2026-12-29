@@ -1,6 +1,7 @@
 import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=periodo-1';
 import {bindPeriodPicker, weekdays} from './period-picker.mjs?v=periodo-1';
-import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=freelas-2';
+import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=mensais-1';
+import {contractTerms, existingMonthlyPayments, monthlyStatus, nextMonth} from './monthly-contracts.mjs?v=mensais-1';
 
 const $ = id => document.getElementById(id);
 const gate = $('gate'), app = $('app'), content = $('content'), editor = $('editor');
@@ -9,7 +10,8 @@ const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = {overview:'Visão geral', jobs:'Trabalhos', finance:'Financeiro', calendar:'Agenda'};
 const specs = {
   jobs: {table:'central_jobs', singular:'trabalho', select:'id,title,client,stage,due_on,notes,created_at,billing_kind,agreed_cents,delivered_on'},
-  finance: {table:'central_ledger', singular:'lançamento', select:'id,job_id,title,direction,state,amount_cents,entry_on,category,notes,is_freelance,month_only,job_receivable'},
+  finance: {table:'central_ledger', singular:'lançamento', select:'id,job_id,title,direction,state,amount_cents,entry_on,category,notes,is_freelance,month_only,job_receivable,contract_id,contract_month,monthly_paid_entry_id'},
+  monthly: {table:'central_monthly_contracts', singular:'contrato mensal',select:'id,title,amount_cents,starts_on,ends_on,notes'},
   calendar: {table:'central_events', singular:'evento', select:'id,job_id,title,event_on,starts_at,ends_at,event_type,state,place,notes'},
 };
 const privacyToggle = $('toggle-amounts');
@@ -77,7 +79,7 @@ function stats(values) {
   return node('dl','stats', ...cards.map(([label,value,hint,tone])=>node('div','panel stat',node('dt','',label),node('dd',state.hideAmounts?'':tone,amountText(value)),node('small','',hint))));
 }
 function editButton(type, item) {
-  const label=type==='finance'&&item.job_receivable&&item.state==='pending'?'Confirmar recebimento':'Editar';
+  const label=type==='finance'&&(item.job_receivable||item.contract_id)&&item.state==='pending'?'Confirmar recebimento':'Editar';
   const btn = button(label,()=>openEditor(type,item));
   btn.setAttribute('aria-label',`${label}: ${item.title}`);
   return btn;
@@ -149,13 +151,27 @@ function towerPanel(title, details, groups, series, blank) {
   panel.append(svg,labels,legend,node('details','tower-values',node('summary','','Ver valores'),table));
   return panel;
 }
+function monthlyPanel(rows, contracts) {
+  const statuses=monthlyStatus(contracts,rows,state.month);
+  const open=statuses.reduce((sum,{charge})=>sum+(charge?.state==='pending'?charge.amount_cents:0),0);
+  const items=statuses.map(({contract,charge,payment,status})=>{
+    const actions=node('div','monthly-actions',charge?.state==='pending'?editButton('finance',charge):null,editButton('monthly',contract));
+    const detail=join(status,payment&&`em ${dayLabel(payment.entry_on)}`,!charge&&`Início: ${monthLabel(contract.starts_on.slice(0,7))}`);
+    return textRecord(charge?.title??contract.title,detail,actions,node('span','value',amountText(charge?.amount_cents??contract.amount_cents)));
+  });
+  return node('section','panel pad finance-monthly',header('Contratos mensais',`Competência: ${monthLabel(state.month)}`,button('+ Contrato mensal',()=>openEditor('monthly'),'primary')),
+    items.length?node('p','monthly-total','Em aberto nesta competência: ',node('strong','',amountText(open))):null,
+    items.length?node('ul','record-list',...items):empty('Cadastre os contratos recorrentes aqui. As tarefas mensais em Trabalhos continuam sem cobrança.'));
+}
 function financeView(rows) {
   const {settled,receivable,payable,canceled}=financeLists(rows,state.month,state.day);
+  const paidContracts=new Map(rows.filter(r=>r.monthly_paid_entry_id).map(r=>[r.monthly_paid_entry_id,r]));
   const record = entry=>{
     const paid=entry.state==='settled', income=entry.direction==='income';
     const date=entry.month_only?'Sem vencimento informado':entry.job_receivable&&!paid?`Entrega: ${shortDay(entry.entry_on)}`:shortDay(entry.entry_on);
-    const status=entry.job_receivable?(paid?'Recebido':'Pagamento não confirmado'):financeStates[entry.state];
-    return textRecord(entry.title,join(date,paid&&(income?'Entrada':'Saída'),status,entry.category,entry.is_freelance&&'Freela identificado',!entry.job_receivable&&linkedJob(entry.job_id)),
+    const monthly=entry.contract_id?entry:paidContracts.get(entry.id);
+    const status=entry.job_receivable||monthly?(paid?'Recebido':'Pagamento não confirmado'):financeStates[entry.state];
+    return textRecord(entry.title,join(date,paid&&(income?'Entrada':'Saída'),status,entry.category,monthly&&`Mensal de ${monthLabel(monthly.contract_month.slice(0,7))}`,entry.is_freelance&&'Freela identificado',!entry.job_receivable&&linkedJob(entry.job_id)),
       editButton('finance',entry),node('span',paid&&!state.hideAmounts?`value ${income?'in':'out'}`:'value',amountText(entry.amount_cents,paid?(income?'+':'−'):'')));
   };
   const list=(items,message)=>items.length?node('ul','record-list',...items.map(record)):empty(message);
@@ -168,6 +184,7 @@ function financeView(rows) {
   const paidFreelance=settled.filter(r=>r.is_freelance&&r.direction==='income').reduce((sum,r)=>sum+r.amount_cents,0);
   const freelanceDetail=state.hideAmounts?'Freelas recebidos identificados: valor oculto':`Freelas recebidos identificados: ${brl(paidFreelance)} (já incluídos nas entradas)`;
   return node('div','',stats(summarize(rows,state.month,state.day)),charts,node('div','finance-sections',
+    monthlyPanel(rows,state.data.monthly),
     node('section','panel pad finance-receivable',header('A receber',join(selectedLabel(),'Aguardando confirmação de recebimento')),
       state.day?node('p','period-note','Pendências sem data aparecem na visão mensal.'):null,list(receivable,'Nada a receber nesse período.')),
     payable.length?node('section','panel pad finance-payable',header('A pagar',selectedLabel()),list(payable)):null,
@@ -244,6 +261,7 @@ function field(id,label,{value='',options,type='text',required=false,maxLength,w
     input=node('input','');input.type=type==='money'?'text':type;
     if (type==='money') {input.inputMode='decimal';input.placeholder=placeholder??'0,00';}
     if (type==='date') {input.min='2000-01-01';input.max='2099-12-31';}
+    if (type==='month') {input.min='2000-01';input.max='2099-12';input.placeholder='AAAA-MM';}
   }
   input.id=`edit-${id}`;
   input.name=id;
@@ -256,11 +274,20 @@ function openEditor(type,row=null) {
   if (!state.active || !state.data || state.saving) return;
   const r=row??{};
   const keepPrivate=type==='finance'&&state.hideAmounts&&Boolean(row);
-  state.edit={type,id:r.id??null,entryMonth:r.entry_on?.slice(0,7),keepPrivate,
-    hiddenAgreed:state.hideAmounts?r.agreed_cents:null,managed:r.job_receivable===true,originalState:r.state};
+  const contractStartLocked=type==='monthly'&&row&&state.data.finance.some(entry=>entry.contract_id===r.id);
+  const matched=type==='finance'&&r.contract_id&&r.state==='pending'?existingMonthlyPayments(state.data.finance,r.amount_cents):[];
+  state.edit={type,id:r.id??null,entryMonth:r.entry_on?.slice(0,7),keepPrivate,contractStartLocked:contractStartLocked?r.starts_on.slice(0,7):null,
+    hiddenAgreed:state.hideAmounts?(type==='monthly'?r.amount_cents:r.agreed_cents):null,managed:r.job_receivable===true||Boolean(r.contract_id),
+    monthlyCharge:type==='finance'&&Boolean(r.contract_id),originalState:r.state};
   const dateDefault=state.day??(today().startsWith(state.month)?today():`${state.month}-01`);
   const jobOptions=[['','Sem vínculo'],...state.data.jobs.map(j=>[j.id,j.title])];
-  const inputs=[field('title','Título',{value:r.title,required:true,maxLength:120,wide:true})];
+  const inputs=[field('title',type==='monthly'?'Cliente ou nome do contrato':'Título',{value:r.title,required:true,maxLength:120,wide:true})];
+  if (type==='monthly') inputs.push(
+    field('monthly_amount','Valor mensal (R$)',{type:'money',value:!state.hideAmounts&&r.amount_cents?(r.amount_cents/100).toFixed(2).replace('.',','):'',
+      placeholder:state.edit.hiddenAgreed?'Oculto; em branco, mantém o valor':undefined,required:!state.edit.hiddenAgreed,maxLength:10,wide:true}),
+    field('starts_on','Primeiro mês da cobrança',{type:'month',value:r.starts_on?.slice(0,7)??nextMonth(),required:true}),
+    field('ends_on','Último mês (opcional)',{type:'month',value:r.ends_on?.slice(0,7)}),
+    node('p','wide muted',row?'Mudanças valem para competências ainda não lançadas. Encerrar não altera cobranças já geradas.':'Cada mensalidade começa em aberto. Confira o primeiro mês antes de salvar.'));
   if (type==='jobs') inputs.push(field('client','Cliente',{value:r.client,maxLength:120}),
     field('stage','Etapa',{value:r.stage??'proposal',options:Object.entries(jobsStages),required:true}),field('due_on','Prazo previsto',{type:'date',value:r.due_on}),
     field('billing_kind','Tipo de trabalho',{value:r.billing_kind??'task',options:[['task','Tarefa / contrato mensal (sem valor)'],['freelance','Freela (com valor)']],required:true,wide:true}),
@@ -271,9 +298,12 @@ function openEditor(type,row=null) {
     inputs.length=0;
     const pending=r.state==='pending';
     const check=node('input','');check.type='checkbox';check.id='edit-confirm_payment';check.name='confirm_payment';
-    inputs.push(node('p','wide',node('strong','',r.title),' · ',amountText(r.amount_cents)),
-      node('p','wide muted',pending?'A receber. Marcar o trabalho como Entregue não confirma pagamento. Se o Pix já estiver lançado, vincule a entrada existente pelo campo Trabalho relacionado.':'Recebimento confirmado no Financeiro.'),
+    const help=state.edit.monthlyCharge?`Mensalidade de ${monthLabel(r.contract_month.slice(0,7))}. ${pending?'Só confirme após receber.':'Recebimento confirmado.'}`:
+      pending?'A receber. Se o Pix já estiver lançado, vincule a entrada existente pelo campo Trabalho relacionado.':'Recebimento confirmado no Financeiro.';
+    inputs.push(node('p','wide',node('strong','',r.title),' · ',amountText(r.amount_cents)),node('p','wide muted',help),
       pending?node('label','wide receipt-check',check,node('span','','Confirmo que o pagamento caiu na minha conta.')):null,
+      matched.length?field('payment_source','Este recebimento já está em Movimentações?',{options:[['','Escolha uma opção'],['new','Não, registrar um novo recebimento'],
+        ...matched.map(entry=>[entry.id,`Vincular: ${dayLabel(entry.entry_on)} · ${entry.title}`])],wide:true}):null,
       field('entry_on','Data em que recebeu',{type:'date',value:pending?'':r.entry_on}));
   } else if (type==='finance') inputs.push(field('direction','Tipo',{value:r.direction??'income',options:[['income','Entrada'],['expense','Saída']],required:true}),
     field('state','Situação',{value:r.state??'pending',options:Object.entries(financeStates),required:true}),
@@ -287,9 +317,10 @@ function openEditor(type,row=null) {
     field('state','Situação',{value:r.state??'planned',options:Object.entries(eventStates),required:true}),
     field('place','Local',{value:r.place,maxLength:120}),field('job_id','Trabalho relacionado',{value:r.job_id,options:jobOptions,wide:true}));
   if (!keepPrivate) inputs.push(field('notes','Observações',{type:'textarea',value:r.notes,maxLength:1500,wide:true}));
-  $('editor-title').textContent=state.edit.managed&&r.state==='pending'?'Recebimento do freela':`${row?'Editar':'Novo'} ${specs[type].singular}`;
+  $('editor-title').textContent=state.edit.managed&&r.state==='pending'?(state.edit.monthlyCharge?'Recebimento do contrato':'Recebimento do freela'):`${row?'Editar':'Novo'} ${specs[type].singular}`;
   saveButton.textContent='Salvar';
   $('editor-fields').replaceChildren(...inputs.filter(Boolean));feedback('editor-status');
+  if (contractStartLocked) {const start=$('edit-starts_on');start.disabled=true;start.required=false;}
   if (type==='jobs') {
     const kind=$('edit-billing_kind'), stage=$('edit-stage'), amount=$('edit-agreed'), delivered=$('edit-delivered_on');
     delivered.max=today();
@@ -304,17 +335,19 @@ function openEditor(type,row=null) {
     kind.addEventListener('change',sync);stage.addEventListener('change',sync);sync();
   }
   if (type==='finance'&&state.edit.managed) {
-    const confirm=$('edit-confirm_payment'), payment=$('edit-entry_on');
+    const confirm=$('edit-confirm_payment'), payment=$('edit-entry_on'), source=$('edit-payment_source');
     payment.max=today();
     const sync=()=>{
       const show=!confirm||confirm.checked;
-      payment.disabled=payment.parentElement.hidden=!show;payment.required=show;
+      const needsDate=show&&(!source||source.value==='new');
+      if (source) {source.disabled=source.parentElement.hidden=!show;source.required=show;}
+      payment.disabled=payment.parentElement.hidden=!needsDate;payment.required=needsDate;
       if (confirm) {
         saveButton.textContent=show?'Confirmar recebimento':'Salvar observações';
         saveButton.disabled=!show&&state.edit.keepPrivate;
       }
     };
-    confirm?.addEventListener('change',sync);sync();
+    confirm?.addEventListener('change',sync);source?.addEventListener('change',sync);sync();
   }
   editor.showModal();($('edit-title')??$('edit-confirm_payment')??$('edit-entry_on'))?.focus();
 }
@@ -325,12 +358,18 @@ function payload(type, form) {
   if (type==='finance'&&state.edit?.managed) {
     const paidOn=text('entry_on');
     if (state.edit.originalState==='pending'&&!form.has('confirm_payment')) return notes;
+    if (state.edit.monthlyCharge&&form.has('payment_source')) {
+      const existing=text('payment_source');
+      if (!existing) throw new Error('Escolha se o recebimento é novo ou já está nas Movimentações.');
+      if (existing!=='new') return {...notes,existing_id:existing};
+    }
     if (!validDay(paidOn)||paidOn>today()) throw new Error('Informe a data em que você recebeu. Ela não pode estar no futuro.');
     return {...notes,entry_on:paidOn};
   }
   const title=text('title');
   if (!title) throw new Error('Preencha o título.');
   const base={title,...notes};
+  if (type==='monthly') return {...base,...contractTerms(text('monthly_amount'),state.edit?.contractStartLocked??text('starts_on'),text('ends_on'),state.edit?.hiddenAgreed)};
   if (type==='jobs') {
     if (opt('due_on')&&!validDay(text('due_on'))) throw new Error('Informe um prazo válido.');
     const stage=text('stage');
@@ -359,19 +398,22 @@ recordForm.addEventListener('submit',async e=>{
   const {type,id}=state.edit, ownSession=state.session;
   let values;
   try {values=payload(type,new FormData(recordForm));} catch(error){feedback('editor-status',error.message,true);return;}
-  const confirmPayment=type==='finance'&&state.edit.managed&&state.edit.originalState==='pending'&&Boolean(values.entry_on);
+  const confirmPayment=type==='finance'&&state.edit.managed&&state.edit.originalState==='pending'&&Boolean(values.entry_on||values.existing_id);
   if (!Object.keys(values).length) return;
   state.saving=true;saveButton.disabled=true;$('editor-close').disabled=true;
   feedback('editor-status',confirmPayment?'Confirmando recebimento…':'Salvando…');
   try {
     let result;
     if (confirmPayment) {
-      result=await supabase.rpc('central_confirm_freela_payment',{p_id:id,p_paid_on:values.entry_on,p_notes:values.notes??null,p_update_notes:Object.hasOwn(values,'notes')});
+      const params={p_id:id,p_paid_on:values.entry_on??null,p_notes:values.notes??null,p_update_notes:Object.hasOwn(values,'notes')};
+      result=state.edit.monthlyCharge?await supabase.rpc('central_confirm_monthly_payment',{...params,p_existing_id:values.existing_id??null}):
+        await supabase.rpc('central_confirm_freela_payment',params);
     } else {
       const table=supabase.from(specs[type].table);
       const query=id?table.update(values).eq('id',id):table.insert(values);
       result=await query.select('id').single();
     }
+    if (type==='monthly'&&result.error?.code==='23505') throw new Error('monthly_duplicate');
     if (result.error||!(confirmPayment?result.data===id:result.data?.id)) throw new Error(result.error?.message??'Falha ao salvar');
     if (state.session!==ownSession) return;
     editor.close();
@@ -380,7 +422,11 @@ recordForm.addEventListener('submit',async e=>{
     const messages={freela_use_existing:'Esse freela já tem um lançamento. Use Confirmar recebimento na pendência ou vincule um Pix já recebido de mesmo valor.',
       freela_confirm_payment:'Use Confirmar recebimento para dar baixa neste lançamento.',freela_not_pending:'Este lançamento não está mais pendente. Atualize o painel e confira a situação.',
       freela_bad_payment_date:'Informe a data em que você recebeu. Ela não pode estar no futuro.',
-      freela_update_job:'Edite valor e dados da entrega em Trabalhos. A data do recebimento fica aqui no Financeiro.',freela_future_delivery:'A data da entrega não pode estar no futuro.'};
+      freela_update_job:'Edite valor e dados da entrega em Trabalhos. A data do recebimento fica aqui no Financeiro.',freela_future_delivery:'A data da entrega não pode estar no futuro.',
+      monthly_duplicate:'Já existe um contrato com esse nome. Edite o cadastro existente.',monthly_start_locked:'O primeiro mês não pode mudar após gerar cobranças.',
+      monthly_not_pending:'Esta mensalidade não está mais em aberto. Atualize o painel.',monthly_bad_link:'Este Pix não pode ser vinculado. Confira o valor e se já está vinculado.',
+      monthly_use_confirm:'Use Confirmar recebimento no contrato mensal para dar baixa.',monthly_payment_linked:'Esta entrada já está vinculada a um contrato mensal.',
+      monthly_bad_date:'Informe uma data de recebimento válida que não esteja no futuro.'};
     if(state.session===ownSession) feedback('editor-status',messages[error.message]??'Não foi possível salvar. Verifique a conexão e tente novamente.',true);
   } finally {
     state.saving=false;
@@ -431,10 +477,13 @@ async function refresh(success='') {
       accessState(false);await supabase.auth.signOut({scope:'local'});
       feedback('auth-status','Esta conta não tem acesso à central.',true);return;
     }
-    const [jobs,finance,calendar,busy]=await Promise.all([allRows(specs.jobs),allRows(specs.finance),allRows(specs.calendar),loadBusy()]);
+    const sync=await supabase.rpc('central_sync_monthly_charges');
+    if (!active()) return;
+    if (sync.error||!Number.isInteger(sync.data)) throw new Error('Falha ao atualizar contratos');
+    const [jobs,finance,monthly,calendar,busy]=await Promise.all([allRows(specs.jobs),allRows(specs.finance),allRows(specs.monthly),allRows(specs.calendar),loadBusy()]);
     if (!active()) return;
     jobs.sort((a,b)=>b.created_at.localeCompare(a.created_at));
-    state.data={jobs,finance,calendar};state.busy=busy.days;state.checked=busy.checked;state.busyError=busy.error;
+    state.data={jobs,finance,monthly,calendar};state.busy=busy.days;state.checked=busy.checked;state.busyError=busy.error;
     render();feedback('app-status',success);
   } catch {
     if (!active()) return;
