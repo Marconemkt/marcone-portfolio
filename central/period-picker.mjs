@@ -7,6 +7,14 @@ const months = Array.from({length:12},(_,i)=>monthName.format(new Date(Date.UTC(
 const pad = value => String(value).padStart(2,'0');
 const dateKey = (year,month) => `${year}-${pad(month)}`;
 
+export function shiftMonth(month,offset) {
+  if (!validMonth(month)||!Number.isSafeInteger(offset)||Math.abs(offset)>1200) return null;
+  const [year,number]=month.split('-').map(Number);
+  const date=new Date(Date.UTC(year,number-1+offset,1));
+  const key=dateKey(date.getUTCFullYear(),date.getUTCMonth()+1);
+  return validMonth(key)?key:null;
+}
+
 export function bindPeriodPicker(read, apply) {
   const trigger=get('open'), dialog=get('dialog'), grid=get('grid');
   // Páginas antigas em cache ainda podem carregar este módulo após a publicação.
@@ -42,11 +50,7 @@ export function bindPeriodPicker(read, apply) {
     button.addEventListener('click',()=>select(value));
     return button;
   }
-  function shifted(offset) {
-    const [year,month]=browse.split('-').map(Number);
-    const date=mode==='day'?new Date(Date.UTC(year,month-1+offset,1)):new Date(Date.UTC(year+offset,month-1,1));
-    return dateKey(date.getUTCFullYear(),date.getUTCMonth()+1);
-  }
+  const shifted = offset => shiftMonth(browse,mode==='day'?offset:offset*12);
   function paint() {
     const now=today(), current=read();
     const byDate=mode==='day', year=browse.slice(0,4);
@@ -57,8 +61,8 @@ export function bindPeriodPicker(read, apply) {
     yearSelect.value=year;
     previous.setAttribute('aria-label',byDate?'Mês anterior':'Ano anterior');
     next.setAttribute('aria-label',byDate?'Próximo mês':'Próximo ano');
-    previous.disabled=!validMonth(shifted(-1));
-    next.disabled=!validMonth(shifted(1));
+    previous.disabled=!shifted(-1);
+    next.disabled=!shifted(1);
     get('help').textContent=byDate?'Selecione uma data para ver apenas aquele dia.':'Selecione um mês para ver o período completo.';
     grid.className=byDate?'calendar-grid period-days':'period-months';
     if (byDate) {
@@ -79,7 +83,7 @@ export function bindPeriodPicker(read, apply) {
   }
   function move(offset) {
     const changed=shifted(offset);
-    if (validMonth(changed)) {browse=changed;paint();}
+    if (changed) {browse=changed;paint();}
   }
   trigger.addEventListener('click',()=>{
     const current=read();

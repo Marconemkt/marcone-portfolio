@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dayLabel, financeChartData, financeInPeriod, monthGrid, summarize} from '../../central/model.mjs';
+import {shiftMonth} from '../../central/period-picker.mjs';
 
 const ledger = [
   {entry_on:'2026-12-01', direction:'income', state:'pending', amount_cents:40000, month_only:true},
@@ -35,4 +36,13 @@ test('grade e rótulo aceitam o dia bissexto sem desvio de fuso',()=>{
   assert.equal(monthGrid('2028-02').filter(Boolean).length,29);
   assert.equal(monthGrid('2027-02').filter(Boolean).length,28);
   assert.equal(dayLabel('2028-02-29'),'29 de fevereiro de 2028');
+});
+
+test('navegação mensal e anual cruza a virada do ano sem sair do intervalo da Central',()=>{
+  assert.equal(shiftMonth('2026-12',1),'2027-01');
+  assert.equal(shiftMonth('2026-01',-1),'2025-12');
+  assert.equal(shiftMonth('2026-12',12),'2027-12');
+  assert.equal(shiftMonth('2000-01',-1),null);
+  assert.equal(shiftMonth('2099-12',1),null);
+  assert.equal(shiftMonth('2026-13',1),null);
 });

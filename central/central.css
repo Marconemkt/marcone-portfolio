@@ -70,4 +70,9 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
 .editor-grid select{min-width:0}
 .editor-grid .receipt-check{display:flex;align-items:center;gap:.65rem;cursor:pointer;border:1px solid var(--stroke);border-radius:10px;padding:.65rem;background:var(--raised)}
 .receipt-check input{flex:none;width:1.12rem;height:1.12rem;margin:0;accent-color:var(--hot)}
+.agenda-month-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.65rem;margin-bottom:.85rem}
+.agenda-month-head p{margin-top:.25rem;font-size:.82rem}
+.agenda-month-nav{display:flex;align-items:center;gap:.35rem}
+.agenda-month-nav .button{min-height:44px}.agenda-month-nav .period-arrow{width:44px}
+.agenda-month-nav .button:hover:not(:disabled){border-color:var(--hot)}
 @media(max-width:400px){#period-dialog{padding:1rem}.period-navigation{gap:.26rem}.period-selects select{padding-inline:.36rem}#period-grid .day{min-height:42px}}

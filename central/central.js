@@ -1,5 +1,5 @@
 import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=periodo-1';
-import {bindPeriodPicker, weekdays} from './period-picker.mjs?v=periodo-1';
+import {bindPeriodPicker, shiftMonth, weekdays} from './period-picker.mjs?v=agenda-1';
 import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=mensais-1';
 import {contractTerms, existingMonthlyPayments, monthlyStatus, nextMonth} from './monthly-contracts.mjs?v=mensais-1';
 
@@ -192,6 +192,29 @@ function financeView(rows) {
       list(settled,'Sem movimentações realizadas nesse período.')),
     canceled.length?node('details','panel pad archive',node('summary','',`Cancelados (${canceled.length})`),list(canceled)):null));
 }
+function agendaMonthHeader() {
+  const title=node('h2','',monthLabel(state.month));
+  title.id='agenda-month-title';title.tabIndex=-1;
+  const control=(id,text,label,month)=>{
+    const btn=button(text,()=>{
+      if (!month) return;
+      applyPeriod(month,null);
+      const renewed=$(id);
+      (renewed&&!renewed.disabled?renewed:$('agenda-month-title'))?.focus({preventScroll:true});
+    },id==='agenda-current'?'ghost':'ghost period-arrow');
+    btn.id=id;btn.disabled=!month;
+    btn.setAttribute('aria-label',label);btn.setAttribute('aria-describedby',title.id);
+    if (month) btn.title=monthLabel(month);
+    return btn;
+  };
+  const current=today().slice(0,7);
+  const controls=node('div','agenda-month-nav',
+    control('agenda-previous','‹','Mês anterior',shiftMonth(state.month,-1)),
+    control('agenda-current','Mês atual','Mês atual',current),
+    control('agenda-next','›','Próximo mês',shiftMonth(state.month,1)));
+  controls.setAttribute('role','group');controls.setAttribute('aria-label','Navegar entre os meses da agenda');
+  return node('div','agenda-month-head',node('div','',title,node('p','muted','Horário de Sergipe')),controls);
+}
 function calendarView(events) {
   const grouped=groupAgenda(events,state.busy,state.month);
   const calendar=node('div','calendar-grid',...weekdays.map(day=>node('div','weekday',day)));
@@ -224,8 +247,8 @@ function calendarView(events) {
   const legend=node('div','legend',node('span','',node('i','dot'),'Evento cadastrado'),node('span','',node('i','dot busy'),'Ocupado no iCloud'));
   const sync=state.busyError?'Horários do iCloud não disponíveis no momento.':state.checked?`Agenda atual consultada em ${shortDay(state.checked)}.`:'Sem data de verificação da agenda atual.';
   return node('div','',header('Calendário','Os eventos da central não alteram seu iCloud.',button('+ Novo evento',()=>openEditor('calendar'),'primary')),
-    node('div','agenda-layout', node('section','panel pad',header(monthLabel(state.month),'Horário de Sergipe'),calendar,legend,node('p','sync',sync)),
-    node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{applyPeriod(state.month,null);$('period-open')?.focus();}) : null),
+    node('div','agenda-layout', node('section','panel pad',agendaMonthHeader(),calendar,legend,node('p','sync',sync)),
+    node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{applyPeriod(state.month,null);$('agenda-month-title')?.focus({preventScroll:true});}) : null),
       ...(listing.length?listing:[empty(state.day?'Nenhum compromisso nesse dia.':'Nenhum compromisso neste mês.')]))));
 }
 function render() {
