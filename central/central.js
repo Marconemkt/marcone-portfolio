@@ -10,8 +10,28 @@ const specs = {
   finance: {table:'central_ledger', singular:'lançamento', select:'id,job_id,title,direction,state,amount_cents,entry_on,category,notes,is_freelance,month_only'},
   calendar: {table:'central_events', singular:'evento', select:'id,job_id,title,event_on,starts_at,ends_at,event_type,state,place,notes'},
 };
-const state = {active:false, session:0, request:0, view:'overview', month:today().slice(0,7), day:null, data:null, busy:new Map(), checked:null, busyError:false, edit:null, saving:false};
+const privacyToggle = $('toggle-amounts');
+const privacyKey = 'conemaker.central.hideAmounts';
+function savedPrivacy() {
+  try {return Boolean(privacyToggle)&&localStorage.getItem(privacyKey)==='1';} catch {return false;}
+}
+const state = {active:false, session:0, request:0, view:'overview', month:today().slice(0,7), day:null, data:null, busy:new Map(), checked:null, busyError:false, edit:null, saving:false, hideAmounts:savedPrivacy()};
 let supabase;
+function syncPrivacyToggle() {
+  if (!privacyToggle) return;
+  const label=state.hideAmounts?'Mostrar valores':'Ocultar valores';
+  $('privacy-label').textContent=label;
+  privacyToggle.title=label;
+  $('privacy-slash').toggleAttribute('hidden',!state.hideAmounts);
+}
+syncPrivacyToggle();
+privacyToggle?.addEventListener('click',()=>{
+  state.hideAmounts=!state.hideAmounts;
+  try {localStorage.setItem(privacyKey,state.hideAmounts?'1':'0');} catch { /* A escolha ainda vale nesta aba. */ }
+  syncPrivacyToggle();
+  $('privacy-status').textContent=state.hideAmounts?'Valores financeiros ocultos.':'Valores financeiros visíveis.';
+  render();
+});
 
 function node(tag, className, ...children) {
   const el = document.createElement(tag);
@@ -34,6 +54,12 @@ const header = (title, details, action) => node('div','section-head',node('div',
 const empty = message => node('p','empty',message);
 const join = (...values) => values.filter(Boolean).join(' · ');
 const linkedJob = id => state.data?.jobs.find(job => job.id === id)?.title;
+function amountText(cents, sign='') {
+  if (!state.hideAmounts) return `${sign}${brl(cents)}`;
+  const fallback=node('span','amount-hidden','••••');
+  fallback.setAttribute('aria-hidden','true');
+  return node('span','',fallback,node('span','sr-only','Valor oculto'));
+}
 function textRecord(title, detail, action, extra) {
   return node('li','record',node('div','',node('strong','',title), detail ? node('small','',detail) : null),action || extra ? node('div','record-end',extra,action) : null);
 }
@@ -44,7 +70,7 @@ function stats(monthly) {
     ['Saldo do mês',monthly.balance,'Entradas menos saídas',monthly.balance < 0 ? 'loss' : 'gain'],
     ['A receber',monthly.pending,'Receitas pendentes do mês',''],
   ];
-  return node('dl','stats', ...cards.map(([label,value,hint,tone])=>node('div','panel stat',node('dt','',label),node('dd',tone,brl(value)),node('small','',hint))));
+  return node('dl','stats', ...cards.map(([label,value,hint,tone])=>node('div','panel stat',node('dt','',label),node('dd',state.hideAmounts?'':tone,amountText(value)),node('small','',hint))));
 }
 function editButton(type, item) {
   const btn = button('Editar',()=>openEditor(type,item));
@@ -86,6 +112,7 @@ function svgElement(tag, attributes) {
 }
 function towerPanel(title, details, groups, series, blank) {
   const panel=node('section','panel pad tower-panel',header(title,details));
+  if (state.hideAmounts) {panel.append(empty('Gráfico oculto. Use Mostrar valores para visualizar.'));return panel;}
   const max=Math.max(0,...groups.flatMap(group=>group.values));
   if (!max) {panel.append(empty(blank));return panel;}
   const width=600, baseline=120, plotHeight=100, step=width/groups.length;
@@ -116,7 +143,7 @@ function towerPanel(title, details, groups, series, blank) {
 function financeView(rows) {
   const monthly = rows.filter(row=>row.entry_on.startsWith(state.month)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
   const list = monthly.map(entry=>textRecord(entry.title,join(entry.month_only?'Sem vencimento informado':shortDay(entry.entry_on),entry.direction==='income'?'Entrada':'Saída',financeStates[entry.state],entry.category,entry.is_freelance&&'Freela identificado',linkedJob(entry.job_id)),
-    editButton('finance',entry),node('span',`value ${entry.direction==='income'?'in':'out'}`,`${entry.direction==='income'?'+':'−'}${brl(entry.amount_cents)}`)));
+    editButton('finance',entry),node('span',state.hideAmounts?'value':`value ${entry.direction==='income'?'in':'out'}`,amountText(entry.amount_cents,entry.direction==='income'?'+':'−'))));
   const {flow,expenses}=financeChartData(rows,state.month);
   const flowGroups=flow.map(row=>({label:shortMonth.format(new Date(`${row.month}-01T12:00:00Z`)),full:monthLabel(row.month),values:[row.received,row.spent]}));
   const categories=expenses.map(row=>({label:row.category,full:row.category,values:[row.amount]}));
@@ -124,7 +151,8 @@ function financeView(rows) {
     towerPanel('Entradas × saídas','Valores realizados nos seis meses até o mês selecionado.',flowGroups,[{label:'Entradas recebidas',tone:'in'},{label:'Saídas pagas',tone:'out'}],'Sem entradas ou saídas realizadas nesse período.'),
     towerPanel('Saídas por categoria',`Somente saídas pagas · ${monthLabel(state.month)}`,categories,[{label:'Saídas pagas',tone:'out'}],'Sem saídas pagas neste mês.'));
   const paidFreelance=monthly.filter(r=>r.is_freelance&&r.direction==='income'&&r.state==='settled').reduce((sum,r)=>sum+r.amount_cents,0);
-  return node('div','',stats(summarize(rows,state.month)),charts,node('section','panel pad',header('Movimentações',`${monthLabel(state.month)} · Freelas recebidos identificados: ${brl(paidFreelance)} (já incluídos nas entradas)`,button('+ Lançamento',()=>openEditor('finance'),'primary')),
+  const freelanceDetail=state.hideAmounts?'Freelas recebidos identificados: valor oculto':`Freelas recebidos identificados: ${brl(paidFreelance)} (já incluídos nas entradas)`;
+  return node('div','',stats(summarize(rows,state.month)),charts,node('section','panel pad',header('Movimentações',join(monthLabel(state.month),freelanceDetail),button('+ Lançamento',()=>openEditor('finance'),'primary')),
     list.length ? node('ul','record-list',...list) : empty('Sem movimentações neste mês.')));
 }
 function calendarView(events) {
@@ -189,7 +217,7 @@ monthInput.addEventListener('change',()=>{
   state.month=monthInput.value; state.day=null; render();
 });
 
-function field(id,label,{value='',options,type='text',required=false,maxLength,wide=false}={}) {
+function field(id,label,{value='',options,type='text',required=false,maxLength,wide=false,placeholder}={}) {
   let input;
   if (options) {
     input=node('select','',...options.map(([v,text])=>new Option(text,v)));
@@ -197,7 +225,7 @@ function field(id,label,{value='',options,type='text',required=false,maxLength,w
     input=node('textarea','');input.rows=3;
   } else {
     input=node('input','');input.type=type==='money'?'text':type;
-    if (type==='money') {input.inputMode='decimal';input.placeholder='0,00';}
+    if (type==='money') {input.inputMode='decimal';input.placeholder=placeholder??'0,00';}
     if (type==='date') {input.min='2000-01-01';input.max='2099-12-31';}
   }
   input.id=`edit-${id}`;
@@ -209,8 +237,9 @@ function field(id,label,{value='',options,type='text',required=false,maxLength,w
 }
 function openEditor(type,row=null) {
   if (!state.active || !state.data || state.saving) return;
-  state.edit={type,id:row?.id??null,entryMonth:row?.entry_on?.slice(0,7)};
   const r=row??{};
+  const keepPrivate=type==='finance'&&state.hideAmounts&&Boolean(row);
+  state.edit={type,id:r.id??null,entryMonth:r.entry_on?.slice(0,7),keepPrivate};
   const dateDefault=state.day??(today().startsWith(state.month)?today():`${state.month}-01`);
   const jobOptions=[['','Sem vínculo'],...state.data.jobs.map(j=>[j.id,j.title])];
   const inputs=[field('title','Título',{value:r.title,required:true,maxLength:120,wide:true})];
@@ -218,7 +247,7 @@ function openEditor(type,row=null) {
     field('stage','Etapa',{value:r.stage??'proposal',options:Object.entries(jobsStages),required:true}),field('due_on','Prazo',{type:'date',value:r.due_on}));
   if (type==='finance') inputs.push(field('direction','Tipo',{value:r.direction??'income',options:[['income','Entrada'],['expense','Saída']],required:true}),
     field('state','Situação',{value:r.state??'pending',options:Object.entries(financeStates),required:true}),
-    field('amount','Valor em reais',{type:'money',value:r.amount_cents ? (r.amount_cents/100).toFixed(2).replace('.',',') : '',maxLength:10,required:true}),
+    field('amount',keepPrivate?'Valor oculto (em branco, mantém o atual)':'Valor em reais',{type:'money',value:!keepPrivate&&r.amount_cents?(r.amount_cents/100).toFixed(2).replace('.',','):'',maxLength:10,required:!keepPrivate,placeholder:keepPrivate?'••••':undefined}),
     field('entry_on','Data prevista ou realizada (obrigatória ao receber ou pagar)',{type:'date',value:r.month_only?'':r.entry_on??dateDefault}),
     field('is_freelance','Origem da entrada',{value:r.is_freelance?'yes':'no',options:[['no','Não identificada como freela'],['yes','Freela identificado']]}),
     field('category','Categoria',{value:r.category,maxLength:80}),field('job_id','Trabalho relacionado',{value:r.job_id,options:jobOptions}));
@@ -227,7 +256,7 @@ function openEditor(type,row=null) {
     field('starts_at','Início',{type:'time',value:shortTime(r.starts_at)}),field('ends_at','Fim',{type:'time',value:shortTime(r.ends_at)}),
     field('state','Situação',{value:r.state??'planned',options:Object.entries(eventStates),required:true}),
     field('place','Local',{value:r.place,maxLength:120}),field('job_id','Trabalho relacionado',{value:r.job_id,options:jobOptions,wide:true}));
-  inputs.push(field('notes','Observações',{type:'textarea',value:r.notes,maxLength:1500,wide:true}));
+  if (!keepPrivate) inputs.push(field('notes','Observações',{type:'textarea',value:r.notes,maxLength:1500,wide:true}));
   $('editor-title').textContent=`${row?'Editar':'Novo'} ${specs[type].singular}`;
   $('editor-fields').replaceChildren(...inputs);feedback('editor-status');
   editor.showModal();$('edit-title').focus();
@@ -237,17 +266,19 @@ function payload(type, form) {
   const opt=k=>text(k)||null;
   const title=text('title');
   if (!title) throw new Error('Preencha o título.');
-  const base={title,notes:opt('notes')};
+  const base={title,...(form.has('notes')?{notes:opt('notes')}:{})};
   if (type==='jobs') {
     if (opt('due_on')&&!validDay(text('due_on'))) throw new Error('Informe um prazo válido.');
     return {...base,client:opt('client'),stage:text('stage'),due_on:opt('due_on')};
   }
   if (type==='finance') {
-    const amount_cents=amountToCents(text('amount'));
-    if (amount_cents===null) throw new Error('Informe um valor positivo com até duas casas decimais, como 350,00.');
+    const rawAmount=text('amount');
+    const keepAmount=!rawAmount&&state.edit?.keepPrivate;
+    const amount_cents=amountToCents(rawAmount);
+    if (!keepAmount&&amount_cents===null) throw new Error('Informe um valor positivo com até duas casas decimais, como 350,00.');
     const direction=text('direction'), entryState=text('state'), date=text('entry_on');
     if ((!date&&entryState!=='pending')||(date&&!validDay(date))) throw new Error('Informe uma data válida. Só um lançamento pendente pode ficar sem vencimento.');
-    return {...base,amount_cents,direction,state:entryState,entry_on:date||`${state.edit?.entryMonth??state.month}-01`,month_only:!date,is_freelance:direction==='income'&&text('is_freelance')==='yes',category:opt('category'),job_id:opt('job_id')};
+    return {...base,...(keepAmount?{}:{amount_cents}),direction,state:entryState,entry_on:date||`${state.edit?.entryMonth??state.month}-01`,month_only:!date,is_freelance:direction==='income'&&text('is_freelance')==='yes',category:opt('category'),job_id:opt('job_id')};
   }
   const starts_at=opt('starts_at'), ends_at=opt('ends_at');
   if (!validDay(text('event_on'))) throw new Error('Informe uma data válida.');
