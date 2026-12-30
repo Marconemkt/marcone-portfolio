@@ -132,3 +132,14 @@ body{background:radial-gradient(ellipse at 6% 0%,#310c10 0%,transparent 38rem),v
   .editor-actions .button{width:100%;min-height:44px}
 }
 @media(display-mode:standalone){#portfolio-link{display:none}}
+.stats-bank{grid-template-columns:repeat(3,minmax(0,1fr))}
+.finance-tabs,.card-controls{display:flex;flex-wrap:wrap;gap:.5rem}
+.finance-tabs{margin-bottom:1rem}
+.finance-tabs [aria-pressed=true]{border-color:var(--hot);background:#40191e}
+.bank-method{border-top:1px solid var(--stroke);padding:.55rem 0}
+.bank-method summary{cursor:pointer;padding:.25rem 0;overflow-wrap:anywhere}
+.bank-method summary .badge{margin-left:.5rem}
+.bank-method-totals{display:block;color:var(--quiet);padding-left:1rem;margin:.24rem 0 .15rem}
+.bank-method .record-list,.bank-method .empty{margin-top:.45rem}
+@media(max-width:760px){.stats-bank{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-bank .stat:last-child{grid-column:1/-1}.card-controls{min-width:0}.card-controls .button{white-space:normal;min-height:44px}}
+@media(max-width:520px){.finance-tabs .button{flex:1 0 auto;min-height:44px}}

@@ -18,4 +18,10 @@ Aplique `20261229_lembretes_push.sql`, publique `central-deadline-push.edge.ts` 
 
 No iPhone (iOS 16.4+), abra a Central pelo ícone adicionado à Tela de Início. No Mac, use o Safari compatível. Entre, abra **Notificações de entrega**, ative e envie um teste em cada dispositivo. O teste não altera trabalhos nem depende do prazo.
 
+## Conta corrente e cartão de crédito
+
+Aplique `20261230_conta_e_cartao.sql` antes do frontend com as duas visões do Financeiro. A migração não altera valores do extrato: os meios dos lançamentos antigos são exibidos com base nas categorias já registradas. O Geral considera apenas entradas e saídas realizadas; pendências ficam no Financeiro.
+
+Os CSVs de detalhamento do C6 são importados por mês de vencimento, sem dados do titular, número do cartão ou linhas de pagamento. Créditos e estornos compõem o valor líquido da fatura. A mesma competência não pode ser importada duas vezes. Compras manuais têm de 1 a 48 parcelas, exibidas no mês da cobrança prevista, separadas da fatura importada e do extrato. Não se deve somar previsão e fatura fechada.
+
 Apenas o código e as migrações vão ao repositório. Não coloque dados de produção, comprovantes nem credenciais no Git.
