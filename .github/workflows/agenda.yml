@@ -1,4 +1,4 @@
-# Lê o calendário do iPhone (segredo AGENDA_ICS) e atualiza disponibilidade.json.
+# Lê o iCloud, publica só a disponibilidade e sincroniza os títulos na Central privada.
 # O agendamento do GitHub pode atrasar horas, então cada execução fica ligada por ~5h45 conferindo
 # a cada 5 minutos; a execução seguinte espera na fila (concurrency) e assume quando esta termina.
 name: Agenda
@@ -8,16 +8,24 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 concurrency:
-  group: agenda
+  group: ${{ github.event_name == 'workflow_dispatch' && 'agenda-manual' || 'agenda' }}
   cancel-in-progress: false
 jobs:
   atualizar:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+      - name: Sincronizar agora os eventos privados
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          AGENDA_ICS: ${{ secrets.AGENDA_ICS }}
+        run: python3 _ferramentas/agenda.py --somente-privado
       - name: Conferir o calendário a cada 5 minutos
+        if: github.event_name == 'schedule'
         env:
           AGENDA_ICS: ${{ secrets.AGENDA_ICS }}
         run: |
@@ -27,7 +35,7 @@ jobs:
           while :; do
             # parte sempre da versão mais nova do site (outras atualizações podem ter entrado)
             git fetch -q --depth=1 origin main && git reset -q --hard origin/main
-            python3 _ferramentas/agenda.py || echo "falha ao ler o calendário; tenta de novo em 5 min"
+            python3 _ferramentas/agenda.py --sincronizar-privado || echo "nova tentativa em 5 min"
             git add disponibilidade.json
             if ! git diff --cached --quiet; then
               git commit -q -m "Agenda: atualiza horários ocupados" && git push -q origin HEAD:main || echo "push falhou; tenta de novo em 5 min"

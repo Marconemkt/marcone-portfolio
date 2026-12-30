@@ -24,4 +24,10 @@ Aplique `20261230_conta_e_cartao.sql` antes do frontend com as duas visões do F
 
 Os CSVs de detalhamento do C6 são importados por mês de vencimento, sem dados do titular, número do cartão ou linhas de pagamento. Créditos e estornos compõem o valor líquido da fatura. A mesma competência não pode ser importada duas vezes. Compras manuais têm de 1 a 48 parcelas, exibidas no mês da cobrança prevista, separadas da fatura importada e do extrato. Não se deve somar previsão e fatura fechada.
 
+## Títulos do iCloud na Agenda privada
+
+Aplique `20261230_agenda_icloud_privada.sql` e publique `central-agenda-sync.edge.ts` como `central-agenda-sync`. A função valida o token OIDC emitido pelo GitHub para o workflow `agenda.yml` da `main`; não usa autenticação JWT do gateway, pois o token é emitido pelo GitHub. A tabela é de leitura exclusiva da conta autorizada na Central, com gravação reservada à função.
+
+O workflow usa o mesmo segredo `AGENDA_ICS` e envia apenas títulos, dias e horários ao Supabase. A execução manual sincroniza apenas a Central; a execução agendada também atualiza `disponibilidade.json`, sem títulos. Se faltarem dados privados recentes, a Central mostra os horários públicos sem nomes.
+
 Apenas o código e as migrações vão ao repositório. Não coloque dados de produção, comprovantes nem credenciais no Git.

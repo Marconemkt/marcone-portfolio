@@ -1,4 +1,4 @@
-import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=periodo-1';
+import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, normalizePrivateAgenda, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=agenda-privada-1';
 import {bindPeriodPicker, shiftMonth, weekdays} from './period-picker.mjs?v=agenda-1';
 import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=mensais-1';
 import {contractTerms, existingMonthlyPayments, monthlyStatus, nextMonth} from './monthly-contracts.mjs?v=mensais-1';
@@ -25,7 +25,7 @@ const privacyKey = 'conemaker.central.hideAmounts';
 function savedPrivacy() {
   try {return Boolean(privacyToggle)&&localStorage.getItem(privacyKey)==='1';} catch {return false;}
 }
-const state = {active:false, session:0, request:0, view:'overview', financeTab:'bank', month:today().slice(0,7), day:null, data:null, busy:new Map(), checked:null, busyError:false, edit:null, saving:false, hideAmounts:savedPrivacy()};
+const state = {active:false, session:0, request:0, view:'overview', financeTab:'bank', month:today().slice(0,7), day:null, data:null, busy:new Map(), checked:null, busyError:false, busyNamed:false, edit:null, saving:false, hideAmounts:savedPrivacy()};
 let supabase;
 const deadlinePush=bindDeadlinePush(body=>supabase.functions.invoke('central-deadline-push',{body}));
 function syncPrivacyToggle() {
@@ -264,7 +264,7 @@ function calendarView(events) {
     if (busy) dots.append(node('span','dot busy'));
     const btn=node('button','day',String(Number(day.slice(-2))),dots);
     btn.type='button';
-    btn.setAttribute('aria-label',join(shortDay(day),own&&'Evento na central',busy&&'Horário ocupado no iCloud'));
+    btn.setAttribute('aria-label',join(shortDay(day),own&&'Evento na central',busy&&'Compromisso no iCloud'));
     btn.setAttribute('aria-pressed',String(day===state.day));
     if (day===today()) btn.setAttribute('aria-current','date');
     btn.addEventListener('click',()=>{
@@ -276,11 +276,11 @@ function calendarView(events) {
   const days=state.day ? [[state.day,grouped.get(state.day)??[]]] : [...grouped];
   const listing=days.filter(([,items])=>items.length).map(([date,items])=>{
     const records=items.map(item=>item.kind==='busy'
-      ? textRecord('Ocupado',`${item.start}–${item.end}`,null,node('span','badge busy','iCloud')) : eventRow(item.event));
+      ? textRecord(item.title || 'Ocupado',item.allDay?'Dia inteiro':`${item.start}–${item.end}`,null,node('span','badge busy','iCloud')) : eventRow(item.event));
     return node('div','day-row',node('h3','',shortDay(date)),node('ul','record-list',...records));
   });
-  const legend=node('div','legend',node('span','',node('i','dot'),'Evento cadastrado'),node('span','',node('i','dot busy'),'Ocupado no iCloud'));
-  const sync=state.busyError?'Horários do iCloud não disponíveis no momento.':state.checked?`Agenda atual consultada em ${shortDay(state.checked)}.`:'Sem data de verificação da agenda atual.';
+  const legend=node('div','legend',node('span','',node('i','dot'),'Evento cadastrado'),node('span','',node('i','dot busy'),'Compromisso no iCloud'));
+  const sync=state.busyError?'Agenda do iCloud indisponível no momento.':state.busyNamed?`iCloud sincronizado em ${shortDay(state.checked)}.`:'Só horários do iCloud: nomes indisponíveis no momento.';
   return node('div','',header('Calendário','Os eventos da central não alteram seu iCloud.',button('+ Novo evento',()=>openEditor('calendar'),'primary')),
     node('div','agenda-layout', node('section','panel pad',agendaMonthHeader(),calendar,legend,node('p','sync',sync)),
     node('section','panel pad',header(state.day ? shortDay(state.day) : 'Compromissos do mês','Eventos privados e faixas ocupadas',state.day ? button('Ver mês',()=>{applyPeriod(state.month,null);$('agenda-month-title')?.focus({preventScroll:true});}) : null),
@@ -587,12 +587,18 @@ async function allRows({table,select}) {
 }
 async function loadBusy() {
   try {
+    const {data,error}=await supabase.from('central_icloud_agenda').select('checked_on,updated_at,days')
+      .eq('id',1).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+    const snapshot=!error&&normalizePrivateAgenda(data);
+    if (snapshot) return {...snapshot,error:false,named:true};
+  } catch { /* Sem nomes, ainda é possível mostrar a disponibilidade pública. */ }
+  try {
     const response=await fetch('../disponibilidade.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(5000)});
     if(!response.ok) throw new Error('Agenda indisponível');
     const json=await response.json();
     if (!json || !Object.hasOwn(json,'ocupado')) throw new Error('Formato inválido');
-    return {...normalizeBusy(json),error:false};
-  } catch {return {days:new Map(),checked:null,error:true};}
+    return {...normalizeBusy(json),error:false,named:false};
+  } catch {return {days:new Map(),checked:null,error:true,named:false};}
 }
 function accessState(active) {
   state.active=active;state.session++;state.request++;
@@ -601,7 +607,7 @@ function accessState(active) {
   if (!active) {
     if(editor.open) editor.close();
     periodPicker.close();
-    state.data=null;state.busy=new Map();state.checked=null;state.busyError=false;state.day=null;state.view='overview';state.financeTab='bank';
+    state.data=null;state.busy=new Map();state.checked=null;state.busyError=false;state.busyNamed=false;state.day=null;state.view='overview';state.financeTab='bank';
     content.replaceChildren();syncDeliveryReminders();
     if (deliveryStatus) deliveryStatus.textContent='';
     feedback('app-status');$('refresh').disabled=false;
@@ -625,7 +631,7 @@ async function refresh(success='') {
     const [jobs,finance,monthly,calendar,card,busy]=await Promise.all([allRows(specs.jobs),allRows(specs.finance),allRows(specs.monthly),allRows(specs.calendar),allRows(specs.card),loadBusy()]);
     if (!active()) return;
     jobs.sort((a,b)=>b.created_at.localeCompare(a.created_at));
-    state.data={jobs,finance,monthly,calendar,card};state.busy=busy.days;state.checked=busy.checked;state.busyError=busy.error;
+    state.data={jobs,finance,monthly,calendar,card};state.busy=busy.days;state.checked=busy.checked;state.busyError=busy.error;state.busyNamed=busy.named;
     render();feedback('app-status',success);
   } catch {
     if (!active()) return;

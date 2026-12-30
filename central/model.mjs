@@ -78,7 +78,9 @@ export function normalizeBusy(data) {
   const source = data?.ocupado;
   if (source && typeof source === 'object' && !Array.isArray(source)) {
     for (const [d, intervals] of Object.entries(source)) {
-      if (!validDay(d) || !Array.isArray(intervals)) continue;
+      if (!validDay(d)) continue;
+      if (intervals === 'dia') {days.set(d,[{start:'00:00',end:'24:00',allDay:true}]);continue;}
+      if (!Array.isArray(intervals)) continue;
       const unique = new Map();
       for (const pair of intervals) {
         if (!Array.isArray(pair) || pair.length !== 2) continue;
@@ -89,6 +91,25 @@ export function normalizeBusy(data) {
     }
   }
   return {days, checked:validDay(data?.verificado) ? data.verificado : null};
+}
+export function normalizePrivateAgenda(snapshot, now=Date.now()) {
+  const checked = snapshot?.checked_on;
+  const age = now - Date.parse(snapshot?.updated_at);
+  const source = snapshot?.days;
+  if (!validDay(checked) || !Number.isFinite(age) || age < -300000 || age > 26*3600000 ||
+      !source || typeof source !== 'object' || Array.isArray(source)) return null;
+  const days = new Map();
+  for (const [day, events] of Object.entries(source)) {
+    if (!validDay(day) || !Array.isArray(events)) continue;
+    const entries = [];
+    for (const event of events) {
+      const {inicio:start, fim:end, dia_inteiro:allDay, titulo} = event ?? {};
+      if (!validTime(start) || !validTime(end,true) || start >= end) continue;
+      entries.push({start,end,allDay:allDay===true,title:typeof titulo==='string'?titulo.trim().slice(0,240):''});
+    }
+    if (entries.length) days.set(day,entries);
+  }
+  return {days,checked};
 }
 export function monthGrid(month) {
   if (!validMonth(month)) return [];
@@ -107,6 +128,6 @@ export function groupAgenda(rows, days, month) {
     grouped.get(date).push(item);
   };
   for (const event of rows) add(event.event_on, {kind:'event', start:shortTime(event.starts_at), event});
-  for (const [date, intervals] of days) for (const interval of intervals) add(date,{kind:'busy', start:interval.start, end:interval.end});
+  for (const [date, intervals] of days) for (const interval of intervals) add(date,{kind:'busy',...interval});
   return new Map([...grouped].sort(([a],[b])=>a.localeCompare(b)).map(([d,items])=>[d,items.sort((a,b)=>a.start.localeCompare(b.start))]));
 }
