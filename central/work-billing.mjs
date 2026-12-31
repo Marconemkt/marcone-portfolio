@@ -21,13 +21,25 @@ export function billingStatuses(ledger) {
   return statuses;
 }
 
-export function financeLists(ledger, month, day = null) {
+export function financeLists(ledger, month, day = null, current = today()) {
   const lists={settled:[],receivable:[],payable:[],canceled:[]};
-  const rows=ledger.filter(row=>financeInPeriod(row,month,day)).sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
-  for (const row of rows) {
+  const currentMonth=current.slice(0,7);
+  for (const row of ledger) {
+    if (row.state==='pending'&&row.direction==='income') {
+      if (!validDay(row.entry_on)) continue;
+      const originalMonth=row.entry_on.slice(0,7);
+      const rolled=originalMonth<currentMonth;
+      // Pendência atrasada muda só de previsão mensal, nunca de data no banco.
+      if (rolled ? day===null&&month===currentMonth&&financeInPeriod(row,originalMonth) : financeInPeriod(row,month,day)) {
+        lists.receivable.push(row);
+      }
+      continue;
+    }
+    if (!financeInPeriod(row,month,day)) continue;
     if (row.state==='settled') lists.settled.push(row);
-    if (row.state==='pending') (row.direction==='income'?lists.receivable:lists.payable).push(row);
+    if (row.state==='pending'&&row.direction==='expense') lists.payable.push(row);
     if (row.state==='canceled'&&!row.job_receivable&&!row.contract_id) lists.canceled.push(row);
   }
+  for (const entries of Object.values(lists)) entries.sort((a,b)=>b.entry_on.localeCompare(a.entry_on));
   return lists;
 }

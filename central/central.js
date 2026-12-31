@@ -1,6 +1,6 @@
 import {amountToCents, brl, dayLabel, eventStates, eventTypes, financeChartData, financeStates, groupAgenda, jobsStages, monthGrid, monthLabel, normalizeBusy, normalizePrivateAgenda, shortDay, shortTime, stages, summarize, today, validDay, validTime} from './model.mjs?v=agenda-privada-1';
 import {bindPeriodPicker, shiftMonth, weekdays} from './period-picker.mjs?v=agenda-1';
-import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=mensais-1';
+import {billingStatuses, financeLists, jobBilling} from './work-billing.mjs?v=saldo-a-receber-1';
 import {contractTerms, existingMonthlyPayments, monthlyStatus, nextMonth} from './monthly-contracts.mjs?v=mensais-1';
 import {deliveriesDueToday} from './deadline-reminders.mjs?v=prazos-1';
 import {bindDeadlinePush} from './deadline-push.mjs?v=push-1';
@@ -192,14 +192,19 @@ function financeView(rows) {
     btn.id=`finance-${key}`;btn.setAttribute('aria-pressed',String(state.financeTab===key));nav.append(btn);
   }
   if(state.financeTab==='card')return node('div','',nav,cardFinanceView());
-  const {settled,receivable,payable,canceled}=financeLists(rows,state.month,state.day);
+  const current=today();
+  const {settled,receivable,payable,canceled}=financeLists(rows,state.month,state.day,current);
+  const values={...summarize(rows,state.month,state.day),pending:receivable.reduce((sum,entry)=>sum+entry.amount_cents,0)};
   const paidContracts=new Map(rows.filter(r=>r.monthly_paid_entry_id).map(r=>[r.monthly_paid_entry_id,r]));
   const record = entry=>{
     const paid=entry.state==='settled', income=entry.direction==='income';
+    const originalMonth=entry.entry_on.slice(0,7);
+    const carried=entry.state==='pending'&&income&&originalMonth<state.month;
     const date=entry.month_only?'Sem vencimento informado':entry.job_receivable&&!paid?`Entrega: ${shortDay(entry.entry_on)}`:shortDay(entry.entry_on);
     const monthly=entry.contract_id?entry:paidContracts.get(entry.id);
     const status=entry.job_receivable||monthly?(paid?'Recebido':'Pagamento não confirmado'):financeStates[entry.state];
-    return textRecord(entry.title,join(date,paid&&(income?'Entrada':'Saída'),status,paid&&bankMethod(entry)!=='other'?bankMethods[bankMethod(entry)]:null,entry.category,monthly&&`Mensal de ${monthLabel(monthly.contract_month.slice(0,7))}`,entry.is_freelance&&'Freela identificado',!entry.job_receivable&&linkedJob(entry.job_id)),
+    const origin=carried?(entry.contract_id?'De mês anterior':`De ${monthLabel(originalMonth)}`):null;
+    return textRecord(entry.title,join(date,paid&&(income?'Entrada':'Saída'),status,origin,paid&&bankMethod(entry)!=='other'?bankMethods[bankMethod(entry)]:null,entry.category,monthly&&`Mensal de ${monthLabel(monthly.contract_month.slice(0,7))}`,entry.is_freelance&&'Freela identificado',!entry.job_receivable&&linkedJob(entry.job_id)),
       editButton('finance',entry),node('span',paid&&!state.hideAmounts?`value ${income?'in':'out'}`:'value',amountText(entry.amount_cents,paid?(income?'+':'−'):'')));
   };
   const list=(items,message)=>items.length?node('ul','record-list',...items.map(record)):empty(message);
@@ -218,10 +223,11 @@ function financeView(rows) {
     return node('details','bank-method',node('summary','',node('strong','',title),node('span','badge',String(moves.length)),
       moves.length?node('small','bank-method-totals','Entradas: ',amountText(ins),' · Saídas: ',amountText(outs)):null),list(moves,'Sem movimentações neste grupo.'));
   });
-  return node('div','',nav,stats(summarize(rows,state.month,state.day),true),charts,node('div','finance-sections',
+  const receivableNote=state.day?'Pendências sem data e de meses anteriores aparecem na visão mensal.':state.month<=current.slice(0,7)?'Valores que ficaram pendentes aparecem no mês atual até o recebimento ser confirmado.':null;
+  return node('div','',nav,stats(values,true),charts,node('div','finance-sections',
     monthlyPanel(rows,state.data.monthly),
     node('section','panel pad finance-receivable',header('A receber',join(selectedLabel(),'Aguardando confirmação de recebimento')),
-      state.day?node('p','period-note','Pendências sem data aparecem na visão mensal.'):null,list(receivable,'Nada a receber nesse período.')),
+      receivableNote?node('p','period-note',receivableNote):null,list(receivable,'Nada a receber nesse período.')),
     payable.length?node('section','panel pad finance-payable',header('A pagar',selectedLabel()),list(payable)):null,
     node('section','panel pad finance-movements',header('Movimentações da conta',join(selectedLabel(),'Somente valores realizados',freelanceDetail),button('+ Lançamento',()=>openEditor('finance'),'primary')),
       ...grouped),
